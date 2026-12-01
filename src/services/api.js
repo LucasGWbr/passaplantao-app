@@ -1,13 +1,14 @@
 import { supabase } from '../lib/supabase'; // ajuste o caminho se for diferente
+import { normalizarErro } from '../utils/erros';
+import { salvarPassagem, salvamentoPendente, repetirSalvamento } from './salvamentoPassagem';
+export { mensagemErro } from '../utils/erros';
 // >>> Ajuste estes valores para o que o seu banco aceita (veja o passo 2 do GUIA.md)
 export const ESTADOS_GERAIS = ['Estável', 'Atenção', 'Crítico'];
 export const STATUS_PENDENCIA = { ABERTA: 'pendente', CONCLUIDA: 'concluida' };
 
 const unwrap = ({ data, error }) => {
   if (error) {
-    const wrapped = new Error(error.message || 'Não foi possível concluir a operação.');
-    wrapped.code = error.code;
-    throw wrapped;
+    throw normalizarErro(error);
   }
   return data;
 };
@@ -242,13 +243,19 @@ export const checklistApi = {
   },
   confirm: async (itemId) => {
     requireId(itemId, 'Item do checklist');
-    return unwrap(await supabase.from('confirmacoes_checklist').insert({ item_id: itemId }).select().single());
+    const confirmacao = unwrap(await supabase.rpc('pp_confirmar_item', { p_item_id: String(itemId) }));
+    if (!confirmacao?.item_id) throw new Error('O servidor não confirmou o recebimento. Atualize a consulta e tente novamente.');
+    return confirmacao;
   },
   hasCriticalPending: async (pacienteId) => {
-    const passagens = unwrap(await supabase.from('passagens_plantao').select('id').eq('paciente_id', pacienteId).eq('ativo', true).order('data_hora', { ascending: false }).order('id', { ascending: false }).limit(1)) ?? [];
+    requireId(pacienteId, 'Paciente');
+    const passagens = unwrap(await supabase.from('passagens_plantao').select('id').eq('paciente_id', pacienteId).eq('ativo', true).eq('rascunho', false)) ?? [];
     if (!passagens.length) return false;
-    const items = await checklistApi.listByPassagem(passagens[0].id);
-    return items.some((item) => !item.cancelado_em && item.prioridade === 'critico' && !item.confirmado);
+    const items = unwrap(await supabase.from('itens_checklist')
+      .select('id, confirmacoes_checklist(item_id)')
+      .in('passagem_id', passagens.map((p) => p.id))
+      .eq('prioridade', 'critico').is('cancelado_em', null)) ?? [];
+    return items.some((item) => !item.confirmacoes_checklist?.length);
   },
 };
 
@@ -315,64 +322,15 @@ export const passagensApi = {
         .order('data_hora', { ascending: false })
     ),
 
-  // pendencias: [{ descricao }]
-  create: async ({ paciente_id, estado_geral, observacao, pendencias = [], itensChecklist = [], ficha = {}, tipo_ficha = 'clinica', rascunho = true }) => {
-    requireId(paciente_id, 'Paciente');
-    const paciente = unwrap(await supabase.from('pacientes').select('ativo').eq('id', paciente_id).single());
-    if (paciente?.ativo === false) throw new Error('Não é possível registrar passagem para um paciente que recebeu alta.');
-    const profissional_id = await getMeuProfissionalId();
-    const passagem = unwrap(
-      await supabase
-        .from('passagens_plantao')
-        .insert({ paciente_id, profissional_id, estado_geral, observacao, ficha, tipo_ficha, rascunho: true, data_hora: new Date().toISOString() })
-        .select()
-        .single()
-    );
-    if (pendencias.length) {
-      const { error } = await supabase.from('pendencias').insert(
-        pendencias.map((p) => ({ passagem_id: passagem.id, descricao: p.descricao, status: STATUS_PENDENCIA.ABERTA }))
-      );
-      if (error) {
-        await supabase.from('passagens_plantao').update({ ativo: false }).eq('id', passagem.id); // desfaz
-        throw error;
-      }
-    }
-    try {
-      for (const item of itensChecklist.filter((i) => i.descricao?.trim())) {
-        await checklistApi.create({ passagem_id: passagem.id, descricao: item.descricao, prioridade: item.prioridade });
-      }
-    } catch (error) {
-      await supabase.from('passagens_plantao').update({ ativo: false }).eq('id', passagem.id);
-      throw error;
-    }
-    if (!rascunho) return unwrap(await supabase.from('passagens_plantao').update({ rascunho: false }).eq('id', passagem.id).eq('rascunho', true).select().single());
-    return passagem;
-  },
+  salvamentoPendente,
+  repetirSalvamento,
 
-  // Cuidados só podem ser alterados no rascunho; a finalização acontece após salvar todos os itens.
-  update: async (id, { estado_geral, observacao, itensChecklist, ficha = {}, tipo_ficha = 'clinica', rascunho = true }) => {
-    const rows = unwrap(
-      await supabase.from('passagens_plantao').update({ estado_geral, observacao, ficha, tipo_ficha }).eq('id', id).eq('rascunho', true).select()
-    );
-    if (!rows?.length) throw new Error('Só o autor pode editar esta passagem.');
+  // O servidor grava paciente, passagem e cuidados em uma única transação.
+  create: async (dados) => salvarPassagem(null, dados),
 
-    if (Array.isArray(itensChecklist)) {
-      const atuais = await checklistApi.listByPassagem(id);
-      const profissionalId = await getMeuProfissionalId();
-      const idsAtuais = new Set(itensChecklist.filter((item) => item.id).map((item) => item.id));
-      const cancelarIds = new Set(itensChecklist.filter((x) => x.id && x.cancelarAgora).map((x) => x.id));
-      for (const item of atuais.filter((x) => (!idsAtuais.has(x.id) || cancelarIds.has(x.id)) && !x.confirmado && !x.cancelado_em && String(x.registrado_por) === String(profissionalId))) {
-        await checklistApi.cancel(item.id);
-      }
-      for (const item of itensChecklist.filter((x) => x.id && !x.confirmado && !x.cancelado_em && !x.cancelarAgora && String(x.registrado_por) === String(profissionalId))) {
-        await checklistApi.update(item.id, item);
-      }
-      for (const item of itensChecklist.filter((x) => !x.id && x.descricao?.trim())) {
-        await checklistApi.create({ passagem_id: id, ...item });
-      }
-    }
-    if (!rascunho) return unwrap(await supabase.from('passagens_plantao').update({ rascunho: false }).eq('id', id).eq('rascunho', true).select().single());
-    return rows[0];
+  update: async (id, dados) => {
+    requireId(id, 'Passagem');
+    return salvarPassagem(String(id), dados);
   },
 
   remove: async (id) => {

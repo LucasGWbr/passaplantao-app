@@ -1,45 +1,53 @@
-import { useCallback, useState } from "react";
-import { View, Text, FlatList, TouchableOpacity, StyleSheet, ActivityIndicator } from "react-native";
+import { useCallback, useRef, useState } from "react";
+import { View, Text, FlatList, TouchableOpacity, StyleSheet, ActivityIndicator, AppState } from "react-native";
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from "@react-navigation/native";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../context/AuthContext";
 import { cores, fontes } from "../theme.js";
+import { mensagemErro } from '../utils/erros';
 
 import { podeAdministrar } from '../utils/permissoes';
 
 export default function SetoresScreen({ navigation }) {
-  const { profissional, signOut } = useAuth();
+  const { profissional, signOut, erroPerfil, recarregarPerfil } = useAuth();
   const [setores, setSetores] = useState([]);
   const [carregando, setCarregando] = useState(true);
+  const [erroConsulta, setErroConsulta] = useState(null);
+  const consultaRef = useRef(0);
   const perfilGestor = podeAdministrar(profissional);
   const perfilCoordenacao = perfilGestor;
 
   const carregarSetores = useCallback(async () => {
     if (!profissional) { setCarregando(false); return; }
+    const consulta = ++consultaRef.current;
     setCarregando(true);
-    if (perfilGestor) {
-      const { data, error } = await supabase.from('setores').select('id,nome,ativo').eq('ativo', true).order('nome');
-      if (error) console.warn('Erro ao carregar setores:', error.message);
-      setSetores(data ?? []); setCarregando(false); return;
-    }
-    const { data, error } = await supabase
+    try {
+      const { data, error } = perfilGestor
+        ? await supabase.from('setores').select('id,nome,ativo').eq('ativo', true).order('nome')
+        : await supabase
       .from("profissional_setor")
       .select("setor:setores(id, nome, ativo)")
       .eq("profissional_id", profissional.id).eq("ativo", true);
 
-    if (error) {
-      console.warn("Erro ao carregar setores:", error.message);
-      setSetores([]);
-    } else {
-      setSetores(data.map((item) => item.setor).filter((setor) => setor?.ativo));
+      if (error) throw error;
+      if (consulta !== consultaRef.current) return;
+      setSetores(perfilGestor ? data ?? [] : (data ?? []).map((item) => item.setor).filter((setor) => setor?.ativo));
+      setErroConsulta(null);
+    } catch (error) {
+      if (consulta === consultaRef.current) setErroConsulta(mensagemErro(error));
+    } finally {
+      if (consulta === consultaRef.current) setCarregando(false);
     }
-    setCarregando(false);
-  }, [profissional]);
+  }, [profissional, perfilGestor]);
 
   useFocusEffect(
     useCallback(() => {
       carregarSetores();
+      const subscription = AppState.addEventListener('change', (state) => {
+        if (state === 'active') carregarSetores();
+      });
+      return () => { subscription.remove(); consultaRef.current += 1; };
     }, [carregarSetores])
   );
 
@@ -56,6 +64,14 @@ export default function SetoresScreen({ navigation }) {
       <Text style={styles.saudacao}>Olá, {profissional?.nome?.split(" ")[0]}</Text>
       <Text style={styles.titulo}>Selecione o setor</Text>
 
+      {(erroConsulta || erroPerfil) && <View style={styles.erroConsulta} accessibilityLiveRegion="polite">
+        <Text style={styles.erroTexto}>{erroPerfil || erroConsulta}</Text>
+        {setores.length > 0 && <Text style={styles.erroTexto}>Os dados exibidos podem estar desatualizados.</Text>}
+        <TouchableOpacity onPress={erroPerfil ? recarregarPerfil : carregarSetores}>
+          <Text style={styles.tentarNovamente}>Tentar novamente</Text>
+        </TouchableOpacity>
+      </View>}
+
       {perfilCoordenacao && (
         <TouchableOpacity style={styles.gerenciarFuncionarios} onPress={() => navigation.navigate('Administracao')}>
           <Text style={styles.gerenciarLeitosTexto}>Painel de administração</Text>
@@ -67,7 +83,7 @@ export default function SetoresScreen({ navigation }) {
         data={setores}
         keyExtractor={(item) => item.id}
         contentContainerStyle={{ paddingBottom: 24 }}
-        ListEmptyComponent={
+        ListEmptyComponent={!erroConsulta && !erroPerfil && profissional &&
           <Text style={styles.vazio}>Nenhum setor vinculado a este profissional.</Text>
         }
         renderItem={({ item }) => (
@@ -115,4 +131,7 @@ const styles = StyleSheet.create({
   vazio: { color: cores.textoSecundario, fontFamily: fontes.regular, marginTop: 20, textAlign: "center" },
   sair: { paddingVertical: 14, alignItems: "center", marginTop: "auto", marginBottom: 20 },
   sairTexto: { color: cores.critico, fontSize: 14, fontFamily: fontes.semibold },
+  erroConsulta: { backgroundColor: '#FFFBEB', padding: 16, borderRadius: 14, gap: 8, marginBottom: 16 },
+  erroTexto: { color: cores.texto, fontSize: 15, lineHeight: 22 },
+  tentarNovamente: { color: cores.azul, fontFamily: fontes.semibold, paddingVertical: 8 },
 });

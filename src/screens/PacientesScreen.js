@@ -1,8 +1,8 @@
-import React, { useCallback, useMemo, useState } from 'react';
-import { View, Text, TextInput, FlatList, TouchableOpacity, Pressable, Alert, StyleSheet, RefreshControl } from 'react-native';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
+import { View, Text, TextInput, FlatList, TouchableOpacity, Pressable, Alert, StyleSheet, RefreshControl, AppState } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { pacientesApi } from '../services/api';
+import { pacientesApi, mensagemErro } from '../services/api';
 import EstadoBadge from '../components/EstadoBadge';
 import { colors, space, radius, shadow, estadoVisual, formatData } from '../theme.js';
 
@@ -10,23 +10,35 @@ export default function PacientesScreen({ route, navigation }) {
   const { setor } = route.params; // { id, nome }
   const insets = useSafeAreaInsets();
   const [pacientes, setPacientes] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [erroConsulta, setErroConsulta] = useState(null);
+  const consultaRef = useRef(0);
   const [filtro, setFiltro] = useState('ativos');
   const [busca, setBusca] = useState('');
   const [somentePendentes, setSomentePendentes] = useState(false);
 
   const load = useCallback(async () => {
+    const consulta = ++consultaRef.current;
     setLoading(true);
     try {
-      setPacientes(await pacientesApi.listBySetor(setor.id, filtro));
+      const lista = await pacientesApi.listBySetor(setor.id, filtro);
+      if (consulta !== consultaRef.current) return;
+      setPacientes(lista);
+      setErroConsulta(null);
     } catch (e) {
-      Alert.alert('Erro', e.message);
+      if (consulta === consultaRef.current) setErroConsulta(mensagemErro(e));
     } finally {
-      setLoading(false);
+      if (consulta === consultaRef.current) setLoading(false);
     }
   }, [setor.id, filtro]);
 
-  useFocusEffect(useCallback(() => { load(); }, [load]));
+  useFocusEffect(useCallback(() => {
+    load();
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') load();
+    });
+    return () => { subscription.remove(); consultaRef.current += 1; };
+  }, [load]));
 
   const resumo = useMemo(() => {
     const m = new Map();
@@ -107,9 +119,14 @@ export default function PacientesScreen({ route, navigation }) {
               </TouchableOpacity>
             </View>
             <Header />
+            {!!erroConsulta && <View style={s.erroConsulta} accessibilityLiveRegion="polite">
+              <Text style={s.erroTexto}>{erroConsulta}</Text>
+              {pacientes.length > 0 && <Text style={s.erroTexto}>Os dados exibidos podem estar desatualizados.</Text>}
+              <TouchableOpacity disabled={loading} onPress={load}><Text style={s.tentarNovamente}>{loading ? 'Consultando...' : 'Tentar novamente'}</Text></TouchableOpacity>
+            </View>}
           </View>
         )}
-        ListEmptyComponent={!loading && <Text style={s.empty}>{somentePendentes ? 'Nenhum paciente com checklist pendente.' : busca ? 'Nenhum paciente encontrado.' : 'Nenhum paciente neste filtro.'}</Text>}
+        ListEmptyComponent={!loading && !erroConsulta && <Text style={s.empty}>{somentePendentes ? 'Nenhum paciente com checklist pendente.' : busca ? 'Nenhum paciente encontrado.' : 'Nenhum paciente neste filtro.'}</Text>}
         renderItem={({ item }) => {
           const v = estadoVisual(item.ultima?.estado_geral);
           return (
@@ -189,6 +206,9 @@ const s = StyleSheet.create({
   del: { color: colors.danger, fontWeight: '600', fontSize: 13 },
   discharge: { color: colors.muted, fontWeight: '600', fontSize: 13 },
   empty: { textAlign: 'center', marginTop: 48, color: colors.muted },
+  erroConsulta: { backgroundColor: '#FFFBEB', borderRadius: radius.md, padding: space.md, marginBottom: space.lg, gap: space.sm },
+  erroTexto: { color: colors.text, fontSize: 15, lineHeight: 22 },
+  tentarNovamente: { color: colors.primary, fontWeight: '700', paddingVertical: space.sm },
   fab: { position: 'absolute', right: space.lg, backgroundColor: colors.primary, paddingHorizontal: space.xl, paddingVertical: 14, borderRadius: radius.pill, ...shadow, shadowOpacity: 0.25 },
   fabText: { color: '#fff', fontWeight: '700', fontSize: 15 },
 });

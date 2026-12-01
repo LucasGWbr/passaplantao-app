@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, Alert, StyleSheet, ActivityIndicator, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
-import { passagensApi, checklistApi, pacientesApi, ESTADOS_GERAIS, getMeuProfissionalId } from '../services/api';
+import { passagensApi, checklistApi, ESTADOS_GERAIS, getMeuProfissionalId, mensagemErro } from '../services/api';
 import { colors, space, radius, shadow, estadoVisual } from '../theme.js';
 import { NIVEIS_DEPENDENCIA } from '../utils/formatters';
 
@@ -11,8 +11,15 @@ export default function NovaPassagemScreen({ route, navigation }) {
   const [nivelDependencia, setNivelDependencia] = useState(paciente?.nivel_dependencia ?? 'Cuidados Mínimos');
   const [observacao, setObservacao] = useState(passagem?.observacao ?? '');
   const [itensChecklist, setItensChecklist] = useState([]);
-  const [loadingChecklist, setLoadingChecklist] = useState(!!passagem?.id);
+  const [loadingChecklist, setLoadingChecklist] = useState(true);
   const [saving, setSaving] = useState(false);
+  const salvandoRef = useRef(false);
+  const passagemIdRef = useRef(passagem?.id ?? null);
+  const formularioCarregadoRef = useRef(false);
+  const montadoRef = useRef(true);
+  const [salvamentoPendente, setSalvamentoPendente] = useState(null);
+  const [pendenciaIncerta, setPendenciaIncerta] = useState(false);
+  const [erroCarregamento, setErroCarregamento] = useState(null);
   const [meuProfissionalId, setMeuProfissionalId] = useState(null);
   const [tipoFicha, setTipoFicha] = useState(passagem?.tipo_ficha ?? (paciente?.setor?.toLowerCase?.().includes('obst') ? 'obstetrica' : 'clinica'));
   const [ficha, setFicha] = useState(passagem?.ficha ?? {});
@@ -26,48 +33,123 @@ export default function NovaPassagemScreen({ route, navigation }) {
     ['Sinais vitais', [['pa','PA'],['fc','FC'],['fr','FR'],['tax','Temperatura'],['sat','Saturação'],['hgt','HGT']]],
   ];
 
+  const carregarFormulario = useCallback(async () => {
+    setLoadingChecklist(true);
+    setErroCarregamento(null);
+    try {
+      const pendente = await passagensApi.salvamentoPendente(paciente.id);
+      if (!montadoRef.current) return;
+      setPendenciaIncerta(false);
+      setSalvamentoPendente(pendente);
+      if (pendente) {
+        // Recupera exatamente os dados enviados, inclusive após reabrir o aplicativo.
+        const dados = pendente.dados;
+        passagemIdRef.current = pendente.passagemId ?? null;
+        formularioCarregadoRef.current = true;
+        setEstado(dados.estado_geral);
+        setObservacao(dados.observacao ?? '');
+        setFicha(dados.ficha ?? {});
+        setTipoFicha(dados.tipo_ficha ?? 'clinica');
+        setItensChecklist(dados.itensChecklist ?? []);
+        if (dados.nivel_dependencia) setNivelDependencia(dados.nivel_dependencia);
+        return;
+      }
+      const [profissionalId, items] = await Promise.all([
+        getMeuProfissionalId(),
+        formularioCarregadoRef.current ? Promise.resolve(null)
+          : passagem?.id ? checklistApi.listByPassagem(passagem.id) : Promise.resolve([]),
+      ]);
+      if (!montadoRef.current) return;
+      setMeuProfissionalId(profissionalId);
+      if (items) setItensChecklist(items.map(({ confirmacoes, ...item }) => item));
+      formularioCarregadoRef.current = true;
+    } catch (error) {
+      if (montadoRef.current) setErroCarregamento(mensagemErro(error));
+    } finally {
+      if (montadoRef.current) setLoadingChecklist(false);
+    }
+  }, [paciente.id, passagem?.id]);
+
   useEffect(() => {
-    getMeuProfissionalId().then(setMeuProfissionalId).catch((e) => Alert.alert('Erro', e.message));
-    if (!passagem?.id) { setLoadingChecklist(false); return; }
-    let ativo = true;
-    checklistApi.listByPassagem(passagem.id)
-      .then((items) => { if (ativo) setItensChecklist(items.map(({ confirmacoes, ...item }) => item)); })
-      .catch((e) => Alert.alert('Erro ao carregar checklist', e.message))
-      .finally(() => { if (ativo) setLoadingChecklist(false); });
-    return () => { ativo = false; };
-  }, [passagem?.id]);
+    montadoRef.current = true;
+    carregarFormulario();
+    return () => { montadoRef.current = false; };
+  }, [carregarFormulario]);
 
   const addItemChecklist = () => setItensChecklist((prev) => [...prev, { descricao: '', prioridade: 'rotina' }]);
   const setItemChecklist = (idx, patch) => setItensChecklist((prev) => prev.map((item, i) => i === idx ? { ...item, ...patch } : item));
   const removeItemChecklist = (idx) => setItensChecklist((prev) => prev.filter((_, i) => i !== idx));
 
   const salvar = async (rascunho = true) => {
-    if (saving || loadingChecklist) return;
+    if (salvandoRef.current || loadingChecklist || erroCarregamento || salvamentoPendente || pendenciaIncerta) return;
     if (editando && passagem.rascunho !== true) { Alert.alert('Passagem finalizada', 'Este registro está disponível somente para consulta.'); return; }
+    salvandoRef.current = true;
     setSaving(true);
     try {
-      // Atualiza dados do paciente antes de selar o registro da passagem.
-      if (nivelDependencia && nivelDependencia !== paciente.nivel_dependencia) {
-        await pacientesApi.updateNivelDependencia(paciente.id, nivelDependencia);
-        paciente.nivel_dependencia = nivelDependencia;
-      }
-      const dados = { estado_geral: estado, observacao: observacao.trim(), itensChecklist, ficha, tipo_ficha: tipoFicha, rascunho };
-      if (editando) await passagensApi.update(passagem.id, dados);
-      else await passagensApi.create({ ...dados, paciente_id: paciente.id });
+      const dados = { paciente_id: paciente.id, estado_geral: estado, observacao: observacao.trim(), itensChecklist, ficha, tipo_ficha: tipoFicha, rascunho, nivel_dependencia: nivelDependencia };
+      if (passagemIdRef.current) await passagensApi.update(passagemIdRef.current, dados);
+      else await passagensApi.create(dados);
 
-      navigation.goBack();
+      if (montadoRef.current) navigation.goBack();
     } catch (e) {
-      Alert.alert('Erro', e.message);
+      await recuperarFalhaSalvamento(e);
     } finally {
-      setSaving(false);
+      salvandoRef.current = false;
+      if (montadoRef.current) setSaving(false);
     }
   };
+
+  const recuperarFalhaSalvamento = async (error) => {
+    try {
+      const pendente = await passagensApi.salvamentoPendente(paciente.id);
+      if (!montadoRef.current) return;
+      setSalvamentoPendente(pendente);
+      if (!pendente && !meuProfissionalId) {
+        const profissionalId = await getMeuProfissionalId();
+        if (!montadoRef.current) return;
+        setMeuProfissionalId(profissionalId);
+      }
+      setPendenciaIncerta(false);
+    } catch {
+      if (montadoRef.current) setPendenciaIncerta(true);
+    }
+    if (montadoRef.current) Alert.alert('Salvamento não confirmado', mensagemErro(error));
+  };
+
+  const repetirSalvamento = async () => {
+    if (salvandoRef.current) return;
+    salvandoRef.current = true;
+    setSaving(true);
+    try {
+      await passagensApi.repetirSalvamento(paciente.id);
+      if (montadoRef.current) navigation.goBack();
+    } catch (error) {
+      await recuperarFalhaSalvamento(error);
+    } finally {
+      salvandoRef.current = false;
+      if (montadoRef.current) setSaving(false);
+    }
+  };
+
+  if (loadingChecklist || salvamentoPendente || pendenciaIncerta || erroCarregamento) return (
+    <View style={s.container}>
+      <Text style={s.paciente}>{salvamentoPendente || pendenciaIncerta ? 'Verificar salvamento' : 'Carregar passagem'}</Text>
+      {loadingChecklist ? <ActivityIndicator color={colors.primary} /> : <>
+        <Text style={s.helper}>{salvamentoPendente || pendenciaIncerta
+          ? 'O servidor ainda não confirmou o resultado. Verifique a conexão e tente novamente. Os mesmos dados serão reenviados com proteção contra duplicação.'
+          : erroCarregamento}</Text>
+        <TouchableOpacity style={s.btn} disabled={saving} onPress={salvamentoPendente ? repetirSalvamento : carregarFormulario}>
+          {saving ? <ActivityIndicator color="#fff" /> : <Text style={s.btnText}>Tentar novamente</Text>}
+        </TouchableOpacity>
+      </>}
+    </View>
+  );
 
   if (editando && passagem.rascunho !== true) return <View style={s.container}><Text style={s.paciente}>Passagem finalizada</Text><Text style={s.helper}>Este registro está disponível somente para consulta no histórico.</Text></View>;
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: colors.bg }} contentContainerStyle={s.container} keyboardShouldPersistTaps="handled">
+      <ScrollView pointerEvents={saving ? 'none' : 'auto'} contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: colors.bg }} contentContainerStyle={s.container} keyboardShouldPersistTaps="handled">
         <Text style={s.titulo}>Passagem de plantão</Text>
         <Text style={s.helper}>Comunicação que cuida.</Text>
         <Text style={s.paciente}>{paciente.identificacao}{paciente.leito ? ` · Leito ${paciente.leito}` : ''}</Text>

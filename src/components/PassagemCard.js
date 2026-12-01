@@ -8,6 +8,7 @@ import { STATUS_PENDENCIA } from '../services/api';
 // destaque: último registro (borda colorida). onToggle: se vier, o card é retrátil.
 export default function PassagemCard({
   item, destaque, expandido, onToggle, onEdit, onDelete, cuidados = [], profissionalId, onConfirmar,
+  confirmandoIds = [], bloquearConfirmacoes = false,
 }) {
   const gruposFicha = agruparFicha(item.ficha ?? {});
   const v = estadoVisual(item.estado_geral);
@@ -62,7 +63,7 @@ export default function PassagemCard({
             {cuidadosOrdenados.map((cuidado) => <View key={cuidado.id} style={[s.cuidado, cuidado.cancelado_em ? s.cuidadoCancelado : cuidado.confirmado ? s.cuidadoRecebido : s.cuidadoPendente]}>
               <Text style={[s.priority, cuidado.prioridade === 'critico' ? s.critical : cuidado.prioridade === 'atencao' ? s.attention : s.routine]}>{({ critico: 'Crítico', atencao: 'Atenção', rotina: 'Rotina' })[cuidado.prioridade]}</Text>
               <View style={s.cuidadoHeading}><Text style={s.cuidadoDescricao}>{cuidado.descricao}</Text></View>
-              {cuidado.cancelado_em ? <Text style={s.meta}>Cancelado · mantido no histórico</Text> : cuidado.confirmado ? <View style={s.recebimento}><Text style={s.recebido}>{'\u2713'} Recebido</Text><Text style={s.meta}>Em {formatData(cuidado.confirmacoes?.[0]?.confirmado_em)}{cuidado.confirmacoes?.[0]?.profissionais?.nome ? ` · ${cuidado.confirmacoes[0].profissionais.nome}` : ''}</Text></View> : !item.rascunho && String(cuidado.registrado_por) !== String(profissionalId) ? <TouchableOpacity accessibilityRole="button" style={s.confirmar} onPress={() => onConfirmar?.(cuidado)}><Text style={s.action}>Confirmar recebimento</Text></TouchableOpacity> : <Text style={s.pendente}>Aguardando recebimento</Text>}
+              {cuidado.cancelado_em ? <Text style={s.meta}>Cancelado · mantido no histórico</Text> : cuidado.confirmado ? <View style={s.recebimento}><Text style={s.recebido}>{'\u2713'} Recebido</Text><Text style={s.meta}>Em {formatData(cuidado.confirmacoes?.[0]?.confirmado_em)}{cuidado.confirmacoes?.[0]?.profissionais?.nome ? ` · ${cuidado.confirmacoes[0].profissionais.nome}` : ''}</Text></View> : !item.rascunho && String(cuidado.registrado_por) !== String(profissionalId) ? <TouchableOpacity accessibilityRole="button" accessibilityState={{ disabled: bloquearConfirmacoes || confirmandoIds.includes(String(cuidado.id)), busy: confirmandoIds.includes(String(cuidado.id)) }} disabled={bloquearConfirmacoes || confirmandoIds.includes(String(cuidado.id))} style={[s.confirmar, (bloquearConfirmacoes || confirmandoIds.includes(String(cuidado.id))) && { opacity: 0.5 }]} onPress={() => onConfirmar?.(cuidado)}><Text style={s.action}>{confirmandoIds.includes(String(cuidado.id)) ? 'Confirmando...' : 'Confirmar recebimento'}</Text></TouchableOpacity> : <Text style={s.pendente}>Aguardando recebimento</Text>}
             </View>)}
           </View>
 

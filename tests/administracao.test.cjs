@@ -3,10 +3,10 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const babel = require('@babel/core');
+const { loadServices } = require('./helpers/service.cjs');
 
 function apiWith(supabase) {
-  const source = fs.readFileSync('src/services/api.js','utf8').replace(/^import .*$/m,'').replace(/export /g,'');
-  return vm.runInNewContext(source+';({funcionariosApi, administracaoApi});',{supabase,console});
+  return loadServices(supabase).api();
 }
 
 test('management permission requires an active administrative access level, not a job title', () => {
