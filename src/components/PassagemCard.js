@@ -2,7 +2,7 @@ import React from 'react';
 import { View, Text, Pressable, TouchableOpacity, StyleSheet } from 'react-native';
 import EstadoBadge from './EstadoBadge';
 import { colors, space, radius, shadow, estadoVisual, formatData } from '../theme.js';
-import { agruparFicha } from '../utils/fichaLabels';
+import { agruparFicha, tituloFormulario } from '../utils/fichaLabels';
 import { STATUS_PENDENCIA } from '../services/api';
 
 // destaque: último registro (borda colorida). onToggle: se vier, o card é retrátil.
@@ -27,6 +27,7 @@ export default function PassagemCard({
           <Text style={s.meta}>{formatData(item.data_hora)}</Text>
         </View>
         {!!item.profissionais?.nome && <Text style={s.autor}>{item.profissionais.nome}</Text>}
+        <Text style={s.meta}>{tituloFormulario(item.perfil_formulario, item.tipo_ficha)}</Text>
         <Text style={aReceber ? s.pendResumo : s.meta}>{aReceber ? `${aReceber} ${aReceber === 1 ? 'cuidado aguardando' : 'cuidados aguardando'} recebimento` : 'Sem cuidados aguardando recebimento'}</Text>
         {!aberto && (
           <>
@@ -67,7 +68,7 @@ export default function PassagemCard({
           </View>
 
           {gruposFicha.length > 0 && <View style={s.avaliacao}>
-            <Text style={s.pendTitulo}>Avaliação {item.tipo_ficha === 'obstetrica' ? 'obstétrica' : 'clínica / cirúrgica'}</Text>
+            <Text style={s.pendTitulo}>Respostas do formulário</Text>
             {gruposFicha.map((grupo) => <View key={grupo.titulo} style={s.grupo}>
               <Text style={s.grupoTitulo}>{grupo.titulo}</Text>
               {grupo.campos.map(({ campo, rotulo, valor }) => <View key={campo} style={s.resposta}>

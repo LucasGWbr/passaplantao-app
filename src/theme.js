@@ -51,7 +51,7 @@ const CINZA = { cor: '#94A3B8', fundo: '#F1F5F9' };
 
 // Retorna { cor, fundo, rotulo } para qualquer texto de estado_geral.
 export function estadoVisual(estado) {
-  if (!estado) return { ...CINZA, rotulo: 'Sem registro' };
+  if (!estado) return { ...CINZA, rotulo: 'Sem avaliação' };
   const n = semAcento(estado);
   if (n.includes('estav')) return { ...VERDE, rotulo: estado };
   if (n.includes('critic') || n.includes('grave')) return { ...VERMELHO, rotulo: estado };

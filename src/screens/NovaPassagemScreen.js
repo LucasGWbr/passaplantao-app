@@ -1,21 +1,42 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, Alert, StyleSheet, ActivityIndicator, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
-import { passagensApi, checklistApi, pacientesApi, ESTADOS_GERAIS, getMeuProfissionalId } from '../services/api';
+import { useFocusEffect } from '@react-navigation/native';
+import { useAuth } from '../context/AuthContext';
+import { passagensApi, checklistApi, ESTADOS_GERAIS, getMeuProfissionalId, getPerfilFormularioAtual } from '../services/api';
 import { colors, space, radius, shadow, estadoVisual } from '../theme.js';
 import { NIVEIS_DEPENDENCIA } from '../utils/formatters';
+import { AVISO_MIGRACAO_INTERNACAO, CODIGO_INTERNACAO_INDISPONIVEL, codigoInternacao } from '../utils/internacao';
+import { tituloFormulario } from '../utils/fichaLabels';
+import { normalizarFuncaoFormulario } from '../utils/perfilFormulario';
 
 export default function NovaPassagemScreen({ route, navigation }) {
   const { paciente, passagem } = route.params; // passagem existe => edição
+  const { session, profissional } = useAuth();
+  const usuarioId = session?.user?.id;
+  const funcaoCadastro = normalizarFuncaoFormulario(profissional?.funcao);
+  const codigo = codigoInternacao(paciente);
   const editando = !!passagem;
   const [estado, setEstado] = useState(passagem?.estado_geral ?? ESTADOS_GERAIS[0]);
-  const [nivelDependencia, setNivelDependencia] = useState(paciente?.nivel_dependencia ?? 'Cuidados Mínimos');
+  const [nivelDependencia, setNivelDependencia] = useState(passagem?.ficha?.nivel_dependencia ?? paciente?.nivel_dependencia ?? 'Cuidados Mínimos');
+  const [dependenciaAlterada, setDependenciaAlterada] = useState(false);
   const [observacao, setObservacao] = useState(passagem?.observacao ?? '');
   const [itensChecklist, setItensChecklist] = useState([]);
   const [loadingChecklist, setLoadingChecklist] = useState(!!passagem?.id);
+  const [erroChecklist, setErroChecklist] = useState('');
+  const [tentativaChecklist, setTentativaChecklist] = useState(0);
   const [saving, setSaving] = useState(false);
+  const salvando = useRef(false);
+  const [consultaPerfil, setConsultaPerfil] = useState(null);
+  const [tentativaPerfil, setTentativaPerfil] = useState(0);
   const [meuProfissionalId, setMeuProfissionalId] = useState(null);
   const [tipoFicha, setTipoFicha] = useState(passagem?.tipo_ficha ?? (paciente?.setor?.toLowerCase?.().includes('obst') ? 'obstetrica' : 'clinica'));
   const [ficha, setFicha] = useState(passagem?.ficha ?? {});
+  const perfilAtual = consultaPerfil?.usuarioId === usuarioId && consultaPerfil?.funcaoCadastro === funcaoCadastro
+    && consultaPerfil?.tentativa === tentativaPerfil ? consultaPerfil : null;
+  const perfilFormulario = perfilAtual?.perfil;
+  const ehEnfermeiro = perfilFormulario === 'enfermeiro';
+  const perfilIncompativel = perfilFormulario && passagem?.perfil_formulario != null && passagem.perfil_formulario !== perfilFormulario;
+  const salvamentoBloqueado = saving || loadingChecklist || !!erroChecklist || !perfilFormulario || perfilIncompativel;
   const atualizarFicha = (campo, valor) => setFicha((atual) => ({ ...atual, [campo]: valor }));
   const gruposFicha = tipoFicha === 'obstetrica' ? [
     ['Avaliação materna', [['consciencia','Consciência',['Lúcido','Confuso','Sonolento','Comunicativo','Não verbaliza','Gemente']],['dor','Dor',['Sim','Não']],['local_dor','Local da dor'],['respiracao','Padrão respiratório',['Eupneico','Dispneico','Tosse produtiva','Tosse improdutiva']],['dieta','Dieta',['ABDVO','APDVO','ARDVO']],['acesso','Acesso venoso',['MSD','MSE','Sem acesso','Salinizado','Soroterapia']],['utero','Útero',['Contraído abaixo da cicatriz umbilical','Contraído na altura da cicatriz umbilical','Contraído acima da cicatriz umbilical']],['loquios','Lóquios',['Pequena quantidade','Quantidade moderada','Grande quantidade']],['curativo','Curativo',['Sim','Não']],['local_curativo','Local / aspecto do curativo'],['eliminacao_vesical','Eliminação vesical',['Presentes','Ausentes','SVA','SVD']],['quantidade_svd','Quantidade / irrigação'],['eliminacao_intestinal','Eliminação intestinal',['Presentes','Ausentes']]]],
@@ -26,55 +47,122 @@ export default function NovaPassagemScreen({ route, navigation }) {
     ['Sinais vitais', [['pa','PA'],['fc','FC'],['fr','FR'],['tax','Temperatura'],['sat','Saturação'],['hgt','HGT']]],
   ];
 
-  useEffect(() => {
-    getMeuProfissionalId().then(setMeuProfissionalId).catch((e) => Alert.alert('Erro', e.message));
-    if (!passagem?.id) { setLoadingChecklist(false); return; }
+  useFocusEffect(useCallback(() => {
+    if (!usuarioId || (editando && passagem.rascunho !== true)) return;
     let ativo = true;
+    setConsultaPerfil(null);
+    const consulta = { usuarioId, funcaoCadastro, tentativa: tentativaPerfil };
+    getPerfilFormularioAtual()
+      .then((perfil) => { if (ativo) setConsultaPerfil({ ...consulta, perfil }); })
+      .catch((erro) => { if (ativo) setConsultaPerfil({ ...consulta, erro: erro.message }); });
+    return () => { ativo = false; };
+  }, [usuarioId, funcaoCadastro, tentativaPerfil, editando, passagem?.rascunho]));
+
+  useEffect(() => {
+    let ativo = true;
+    setMeuProfissionalId(null);
+    getMeuProfissionalId()
+      .then((id) => { if (ativo) setMeuProfissionalId(id); })
+      .catch((erro) => { if (ativo) Alert.alert('Erro', erro.message); });
+    return () => { ativo = false; };
+  }, [usuarioId]);
+
+  useEffect(() => {
+    if (!passagem?.id || passagem.rascunho !== true) { setLoadingChecklist(false); return; }
+    let ativo = true;
+    setLoadingChecklist(true);
+    setErroChecklist('');
     checklistApi.listByPassagem(passagem.id)
       .then((items) => { if (ativo) setItensChecklist(items.map(({ confirmacoes, ...item }) => item)); })
-      .catch((e) => Alert.alert('Erro ao carregar checklist', e.message))
+      .catch(() => { if (ativo) setErroChecklist('Não foi possível carregar os cuidados desta passagem.'); })
       .finally(() => { if (ativo) setLoadingChecklist(false); });
     return () => { ativo = false; };
-  }, [passagem?.id]);
+  }, [passagem?.id, passagem?.rascunho, usuarioId, tentativaChecklist]);
 
   const addItemChecklist = () => setItensChecklist((prev) => [...prev, { descricao: '', prioridade: 'rotina' }]);
   const setItemChecklist = (idx, patch) => setItensChecklist((prev) => prev.map((item, i) => i === idx ? { ...item, ...patch } : item));
   const removeItemChecklist = (idx) => setItensChecklist((prev) => prev.filter((_, i) => i !== idx));
 
   const salvar = async (rascunho = true) => {
-    if (saving || loadingChecklist) return;
+    if (salvando.current || salvamentoBloqueado) return;
     if (editando && passagem.rascunho !== true) { Alert.alert('Passagem finalizada', 'Este registro está disponível somente para consulta.'); return; }
+    if (ehEnfermeiro && !NIVEIS_DEPENDENCIA.some((item) => item.valor === nivelDependencia)) {
+      Alert.alert('Nível de dependência', 'Selecione um nível de dependência antes de salvar.');
+      return;
+    }
+    salvando.current = true;
     setSaving(true);
     try {
-      // Atualiza dados do paciente antes de selar o registro da passagem.
-      if (nivelDependencia && nivelDependencia !== paciente.nivel_dependencia) {
-        await pacientesApi.updateNivelDependencia(paciente.id, nivelDependencia);
-        paciente.nivel_dependencia = nivelDependencia;
-      }
-      const dados = { estado_geral: estado, observacao: observacao.trim(), itensChecklist, ficha, tipo_ficha: tipoFicha, rascunho };
+      const dados = {
+        perfil_formulario: perfilFormulario,
+        estado_geral: ehEnfermeiro ? estado : null,
+        observacao: observacao.trim(),
+        itensChecklist,
+        ficha: ehEnfermeiro ? { ...ficha, nivel_dependencia: nivelDependencia } : ficha,
+        atualizarDependencia: ehEnfermeiro && dependenciaAlterada,
+        tipo_ficha: tipoFicha,
+        rascunho,
+      };
       if (editando) await passagensApi.update(passagem.id, dados);
       else await passagensApi.create({ ...dados, paciente_id: paciente.id });
 
       navigation.goBack();
     } catch (e) {
       Alert.alert('Erro', e.message);
+      if (e.code === 'PERFIL_FORMULARIO_ALTERADO' || e.code === '42501') setTentativaPerfil((numero) => numero + 1);
     } finally {
+      salvando.current = false;
       setSaving(false);
     }
   };
 
   if (editando && passagem.rascunho !== true) return <View style={s.container}><Text style={s.paciente}>Passagem finalizada</Text><Text style={s.helper}>Este registro está disponível somente para consulta no histórico.</Text></View>;
 
+  const cabecalho = (
+    <View>
+      <Text style={s.helper}>Passagem de plantão</Text>
+      <Text accessibilityRole="header" style={s.titulo}>{codigo ?? CODIGO_INTERNACAO_INDISPONIVEL}</Text>
+      <Text style={s.paciente}>{paciente.identificacao}{paciente.leito ? ` · Leito ${paciente.leito}` : ''}</Text>
+      {!codigo && <Text accessibilityRole="alert" style={s.helper}>{AVISO_MIGRACAO_INTERNACAO}</Text>}
+    </View>
+  );
+
+  if (!perfilFormulario || perfilIncompativel) {
+    return (
+      <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={s.container}>
+        {cabecalho}
+        {perfilIncompativel ? (
+          <View style={s.card}>
+            <Text accessibilityRole="alert" style={s.helper}>Este rascunho pertence a outro tipo de formulário. Registre uma nova passagem.</Text>
+            <TouchableOpacity accessibilityRole="button" style={s.btn} onPress={() => navigation.replace('NovaPassagem', { paciente })}>
+              <Text style={s.btnText}>Registrar nova passagem</Text>
+            </TouchableOpacity>
+          </View>
+        ) : perfilAtual?.erro ? (
+          <View style={s.card}>
+            <Text accessibilityRole="alert" style={s.helper}>{perfilAtual.erro}</Text>
+            <TouchableOpacity accessibilityRole="button" style={s.btn} onPress={() => setTentativaPerfil((numero) => numero + 1)}>
+              <Text style={s.btnText}>Tentar novamente</Text>
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <View accessibilityLiveRegion="polite" style={s.carregandoPerfil}>
+            <ActivityIndicator color={colors.primary} />
+            <Text style={s.helper}>Verificando sua função profissional…</Text>
+          </View>
+        )}
+      </ScrollView>
+    );
+  }
+
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: colors.bg }} contentContainerStyle={s.container} keyboardShouldPersistTaps="handled">
-        <Text style={s.titulo}>Passagem de plantão</Text>
-        <Text style={s.helper}>Comunicação que cuida.</Text>
-        <Text style={s.paciente}>{paciente.identificacao}{paciente.leito ? ` · Leito ${paciente.leito}` : ''}</Text>
+        {cabecalho}
         {paciente.data_nascimento ? <Text style={s.helper}>Nascimento: {paciente.data_nascimento.split('-').reverse().join('/')}</Text> : null}
 
         <View style={s.card}>
-          <Text style={s.label}>Ficha de passagem · preenchimento parcial</Text>
+          <Text accessibilityRole="header" style={s.label}>{tituloFormulario(perfilFormulario)}</Text>
           <Text style={s.helper}>Os campos começam em branco. Marque ou preencha somente o que foi observado; você pode salvar e continuar depois.</Text>
           <View style={s.chips}>{[['clinica','Clínica / cirúrgica'],['obstetrica','Obstetrícia']].map(([value,label]) => <TouchableOpacity key={value} style={[s.chip, tipoFicha === value && s.templateSelected]} onPress={() => setTipoFicha(value)}><Text style={{ color: tipoFicha === value ? '#fff' : colors.text, fontFamily: 'Inter_700Bold' }}>{label}</Text></TouchableOpacity>)}</View>
           {gruposFicha.map(([grupo, campos]) => <View key={grupo} style={s.formSection}><Text style={s.sectionTitle}>{grupo}</Text>{campos.map(([key,label,opcoes]) => <View key={key} style={s.field}><Text style={s.fieldLabel}>{label}</Text>{opcoes ? <View style={s.chips}>{opcoes.map((opcao) => <TouchableOpacity key={opcao} accessibilityRole="checkbox" accessibilityState={{ checked: ficha[key] === opcao }} style={[s.option, ficha[key] === opcao && s.optionSelected]} onPress={() => atualizarFicha(key, ficha[key] === opcao ? '' : opcao)}><Text style={[s.optionText, ficha[key] === opcao && s.optionTextSelected]}>{ficha[key] === opcao ? '✓ ' : ''}{opcao}</Text></TouchableOpacity>)}</View> : <TextInput style={s.input} value={ficha[key] ?? ''} onChangeText={(v) => atualizarFicha(key, v)} placeholder="Preencher se aplicável" placeholderTextColor={colors.muted} />}</View>)}</View>)}
@@ -82,6 +170,7 @@ export default function NovaPassagemScreen({ route, navigation }) {
           <TextInput style={s.input} value={ficha.intercorrencias ?? ''} onChangeText={(v) => atualizarFicha('intercorrencias', v)} placeholder="Intercorrências" placeholderTextColor={colors.muted} multiline />
         </View>
 
+        {ehEnfermeiro && <>
         <View style={s.card}>
           <Text style={s.label}>Estado geral</Text>
           <View style={s.chips}>
@@ -100,7 +189,6 @@ export default function NovaPassagemScreen({ route, navigation }) {
             })}
           </View>
         </View>
-
         <View style={s.card}>
           <Text style={s.label}>Nível de dependência (Enfermagem)</Text>
           <View style={s.chips}>
@@ -113,7 +201,7 @@ export default function NovaPassagemScreen({ route, navigation }) {
                     s.chip,
                     { borderColor: item.cor, backgroundColor: on ? item.cor : item.fundo },
                   ]}
-                  onPress={() => setNivelDependencia(item.valor)}
+                  onPress={() => { setNivelDependencia(item.valor); setDependenciaAlterada(true); }}
                 >
                   <Text style={{ color: on ? '#fff' : item.cor, fontFamily: 'Inter_700Bold' }}>
                     {item.rotulo}
@@ -123,6 +211,7 @@ export default function NovaPassagemScreen({ route, navigation }) {
             })}
           </View>
         </View>
+        </>}
 
         <View style={s.card}>
           <Text style={s.label}>Observações</Text>
@@ -132,6 +221,12 @@ export default function NovaPassagemScreen({ route, navigation }) {
         <View style={s.card}>
           <Text style={s.label}>Cuidados para o próximo plantão</Text>
           <Text style={s.helper}>Registre pendências e cuidados, informe a prioridade e a próxima equipe confirmará o recebimento.</Text>
+          {!!erroChecklist && <View>
+            <Text accessibilityRole="alert" style={s.helper}>{erroChecklist}</Text>
+            <TouchableOpacity accessibilityRole="button" onPress={() => setTentativaChecklist((numero) => numero + 1)} style={s.addChecklist}>
+              <Text style={s.addChecklistText}>Recarregar cuidados</Text>
+            </TouchableOpacity>
+          </View>}
           {itensChecklist.map((item, idx) => (
             <View key={item.id ?? `check-${idx}`} style={s.checkItem}>
               {item.cancelado_em || item.cancelarAgora ? (
@@ -166,10 +261,10 @@ export default function NovaPassagemScreen({ route, navigation }) {
           </TouchableOpacity>
         </View>
 
-        <TouchableOpacity style={[s.btn, s.rascunhoBtn, (saving || loadingChecklist) && { opacity: 0.5 }]} onPress={() => salvar(true)} disabled={saving || loadingChecklist}>
+        <TouchableOpacity style={[s.btn, s.rascunhoBtn, salvamentoBloqueado && { opacity: 0.5 }]} onPress={() => salvar(true)} disabled={salvamentoBloqueado}>
           {saving || loadingChecklist ? <ActivityIndicator color={colors.primary} /> : <Text style={[s.btnText, { color: colors.primary }]}>Salvar rascunho e continuar depois</Text>}
         </TouchableOpacity>
-        <TouchableOpacity style={[s.btn, s.finalizarBtn, (saving || loadingChecklist) && { opacity: 0.5 }]} onPress={() => Alert.alert('Finalizar passagem?', 'Após finalizar, o registro não poderá ser editado ou excluído. A próxima equipe poderá consultar e confirmar o recebimento dos cuidados.', [{ text: 'Continuar preenchendo', style: 'cancel' }, { text: 'Finalizar definitivamente', onPress: () => salvar(false) }])} disabled={saving || loadingChecklist}>
+        <TouchableOpacity style={[s.btn, s.finalizarBtn, salvamentoBloqueado && { opacity: 0.5 }]} onPress={() => Alert.alert('Finalizar passagem?', 'Após finalizar, o registro não poderá ser editado ou excluído. A próxima equipe poderá consultar e confirmar o recebimento dos cuidados.', [{ text: 'Continuar preenchendo', style: 'cancel' }, { text: 'Finalizar definitivamente', onPress: () => salvar(false) }])} disabled={salvamentoBloqueado}>
           <Text style={s.btnText}>Finalizar passagem definitivamente</Text>
         </TouchableOpacity>
       </ScrollView>
@@ -180,6 +275,7 @@ export default function NovaPassagemScreen({ route, navigation }) {
 const s = StyleSheet.create({
   container: { padding: space.lg, gap: space.lg, flexGrow: 1, width: '100%', maxWidth: 720, alignSelf: 'center' },
   titulo: { fontFamily: 'Inter_700Bold', color: colors.primary, fontSize: 26 },
+  carregandoPerfil: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   paciente: { fontSize: 18, fontFamily: 'Inter_700Bold', color: colors.text },
   card: { backgroundColor: colors.surface, borderRadius: radius.md, padding: space.lg, gap: space.sm, borderWidth: 1, borderColor: colors.border, ...shadow },
   label: { fontSize: 20, lineHeight: 28, fontFamily: 'Inter_600SemiBold', color: colors.primary },

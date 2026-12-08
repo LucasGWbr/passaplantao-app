@@ -3,6 +3,7 @@ import { NavigationContainer, DefaultTheme } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { useAuth } from "../context/AuthContext";
 import { cores } from "../theme.js";
+import AlertaPlantao from '../components/AlertaPlantao';
 
 import LoginScreen from "../screens/LoginScreen";
 import SetoresScreen from "../screens/SetoresScreen";
@@ -46,7 +47,7 @@ export default function AppNavigator() {
     );
   }
 
-  return (
+  const navegacao = (
     <NavigationContainer theme={temaNavegacao}>
       <Stack.Navigator screenOptions={{
         headerTransparent: false,
@@ -77,5 +78,12 @@ export default function AppNavigator() {
         )}
       </Stack.Navigator>
     </NavigationContainer>
+  );
+
+  return (
+    <>
+      {navegacao}
+      {session?.user?.id && <AlertaPlantao key={session.user.id} usuarioId={session.user.id} />}
+    </>
   );
 }

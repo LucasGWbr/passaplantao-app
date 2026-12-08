@@ -8,6 +8,10 @@ function client({ finalized = false, failChecklist = false } = {}) {
   let draft = !finalized;
   const supabase = {
     auth: { getSession: async () => ({ data: { session: { user: { id: 'auth' } } } }) },
+    rpc: async (nome) => {
+      assert.equal(nome, 'pp_perfil_formulario_atual');
+      return { data: 'enfermeiro' };
+    },
     from(table) {
       let action = 'select', payload, filters = [];
       const query = {

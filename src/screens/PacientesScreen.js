@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { pacientesApi } from '../services/api';
 import EstadoBadge from '../components/EstadoBadge';
 import { colors, space, radius, shadow, estadoVisual, formatData } from '../theme.js';
+import { AVISO_MIGRACAO_INTERNACAO, CODIGO_INTERNACAO_INDISPONIVEL, codigoInternacao, filtrarInternacoes } from '../utils/internacao';
 
 export default function PacientesScreen({ route, navigation }) {
   const { setor } = route.params; // { id, nome }
@@ -31,7 +32,7 @@ export default function PacientesScreen({ route, navigation }) {
   const resumo = useMemo(() => {
     const m = new Map();
     pacientes.forEach((p) => {
-      const v = estadoVisual(p.ultima?.estado_geral);
+      const v = estadoVisual(p.avaliacao?.estado_geral);
       const cur = m.get(v.cor) ?? { ...v, n: 0 };
       cur.n += 1;
       m.set(v.cor, cur);
@@ -40,7 +41,7 @@ export default function PacientesScreen({ route, navigation }) {
   }, [pacientes]);
 
   const encerrarAtendimento = (p, motivo) =>
-    Alert.alert(motivo === 'óbito' ? 'Registrar óbito' : 'Dar alta', `Confirmar ${motivo} de ${p.identificacao}? O paciente será removido da lista de ativos.`, [
+    Alert.alert(motivo === 'óbito' ? 'Registrar óbito' : 'Dar alta', `Confirmar ${motivo} na internação ${codigoInternacao(p) ?? 'selecionada'} de ${p.identificacao}?`, [
       { text: 'Cancelar', style: 'cancel' },
       {
         text: 'Confirmar',
@@ -56,11 +57,8 @@ export default function PacientesScreen({ route, navigation }) {
       },
     ]);
 
-  const pacientesVisiveis = useMemo(() => {
-    const termo = busca.trim().toLocaleLowerCase('pt-BR');
-    if (!termo) return pacientes;
-    return pacientes.filter((p) => `${p.identificacao} ${p.leito ?? ''}`.toLocaleLowerCase('pt-BR').includes(termo));
-  }, [pacientes, busca]);
+  const pacientesVisiveis = useMemo(() => filtrarInternacoes(pacientes, busca), [pacientes, busca]);
+  const faltaCodigo = pacientes.some((internacao) => !codigoInternacao(internacao));
 
   const listaFinal = useMemo(() => somentePendentes
     ? pacientesVisiveis.filter((p) => p.checklistPendente?.total > 0)
@@ -92,12 +90,13 @@ export default function PacientesScreen({ route, navigation }) {
               style={s.search}
               value={busca}
               onChangeText={setBusca}
-              placeholder="Buscar por nome ou leito"
+              placeholder="Buscar por ID, nome ou leito"
               placeholderTextColor={colors.muted}
-              accessibilityLabel="Buscar pacientes por nome ou leito"
+              accessibilityLabel="Buscar internações por ID, nome ou leito"
             />
+            {faltaCodigo && <Text accessibilityRole="alert" style={s.avisoCodigo}>{AVISO_MIGRACAO_INTERNACAO}</Text>}
             <View style={s.filters}>
-              {[['ativos', 'Ativos'], ['desativados', 'Alta/óbito'], ['todos', 'Todos']].map(([value, label]) => (
+              {[['ativos', 'Ativas'], ['desativados', 'Alta/óbito'], ['todos', 'Todas']].map(([value, label]) => (
                 <TouchableOpacity key={value} onPress={() => setFiltro(value)} style={[s.filterChip, filtro === value && s.filterChipSelected]}>
                   <Text style={[s.filterText, filtro === value && s.filterTextSelected]}>{label}</Text>
                 </TouchableOpacity>
@@ -109,9 +108,10 @@ export default function PacientesScreen({ route, navigation }) {
             <Header />
           </View>
         )}
-        ListEmptyComponent={!loading && <Text style={s.empty}>{somentePendentes ? 'Nenhum paciente com checklist pendente.' : busca ? 'Nenhum paciente encontrado.' : 'Nenhum paciente neste filtro.'}</Text>}
+        ListEmptyComponent={!loading && <Text style={s.empty}>{somentePendentes ? 'Nenhuma internação com checklist pendente.' : busca ? 'Nenhuma internação encontrada.' : 'Nenhuma internação neste filtro.'}</Text>}
         renderItem={({ item }) => {
-          const v = estadoVisual(item.ultima?.estado_geral);
+          const v = estadoVisual(item.avaliacao?.estado_geral);
+          const avaliacaoAnterior = item.avaliacao && String(item.avaliacao.passagem_id) !== String(item.ultima?.id);
           return (
             <Pressable
               style={({ pressed }) => [s.card, { borderLeftColor: v.cor }, pressed && { opacity: 0.85 }]}
@@ -119,26 +119,28 @@ export default function PacientesScreen({ route, navigation }) {
             >
               <View style={s.cardTop}>
                 <View style={{ flex: 1 }}>
-                  <Text style={s.nome} numberOfLines={1}>{item.identificacao}</Text>
+                  <Text accessibilityRole="header" style={s.paciente}>{item.identificacao}</Text>
+                  <Text style={s.codigo}>{codigoInternacao(item) ?? CODIGO_INTERNACAO_INDISPONIVEL}</Text>
                   {!!item.leito && <Text style={s.leito}>Leito {item.leito}</Text>}
                   {!!item.checklistPendente?.total && <Text style={[s.pendingBadge, item.checklistPendente.criticos > 0 && s.criticalPending]}>
                     {item.checklistPendente.total} {item.checklistPendente.total === 1 ? 'item pendente' : 'itens pendentes'}
                     {item.checklistPendente.criticos > 0 ? ` · ${item.checklistPendente.criticos} crítico${item.checklistPendente.criticos === 1 ? '' : 's'}` : ''}
                   </Text>}
                 </View>
-                <EstadoBadge estado={item.ultima?.estado_geral} />
+                <EstadoBadge estado={item.avaliacao?.estado_geral} />
               </View>
 
               <View style={s.cardBottom}>
                 <Text style={s.data}>
                   {item.ultima ? `Última passagem: ${formatData(item.ultima.data_hora)}` : 'Nenhuma passagem registrada'}
+                  {avaliacaoAnterior ? `\nÚltima avaliação: ${formatData(item.avaliacao.finalizada_em ?? item.avaliacao.data_hora)}` : ''}
                 </Text>
                 <View style={s.actions}>
                   <TouchableOpacity hitSlop={8} onPress={() => navigation.navigate('PacienteForm', { setor, paciente: item })}>
-                    <Text style={s.edit}>Editar</Text>
+                    <Text style={s.edit}>Editar internação</Text>
                   </TouchableOpacity>
                   {item.ativo !== false && (
-                    <TouchableOpacity hitSlop={8} onPress={() => Alert.alert('Encerrar atendimento', 'Escolha como encerrar o atendimento.', [
+                    <TouchableOpacity hitSlop={8} onPress={() => Alert.alert('Encerrar internação', 'Escolha o motivo do encerramento.', [
                       { text: 'Cancelar', style: 'cancel' },
                       { text: 'Dar alta', onPress: () => encerrarAtendimento(item, 'alta') },
                       { text: 'Registrar óbito', style: 'destructive', onPress: () => encerrarAtendimento(item, 'óbito') },
@@ -157,7 +159,7 @@ export default function PacientesScreen({ route, navigation }) {
         style={[s.fab, { bottom: insets.bottom + space.lg }]}
         onPress={() => navigation.navigate('PacienteForm', { setor })}
       >
-        <Text style={s.fabText}>+ Paciente</Text>
+        <Text style={s.fabText}>+ Nova internação</Text>
       </TouchableOpacity>}
     </View>
   );
@@ -168,6 +170,7 @@ const s = StyleSheet.create({
   list: { padding: space.lg, width: '100%', maxWidth: 720, alignSelf: 'center' },
   resumoRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginBottom: space.lg },
   search: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, paddingHorizontal: space.md, paddingVertical: 12, marginBottom: space.md, color: colors.text },
+  avisoCodigo: { color: '#991B1B', marginBottom: space.md, lineHeight: 20 },
   filters: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginBottom: space.lg },
   filterChip: { borderRadius: radius.pill, borderWidth: 1, borderColor: colors.border, paddingHorizontal: space.md, paddingVertical: 8 },
   filterChipSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
@@ -178,7 +181,8 @@ const s = StyleSheet.create({
   dot: { width: 8, height: 8, borderRadius: 4 },
   card: { backgroundColor: colors.surface, borderRadius: radius.md, padding: space.lg, marginBottom: space.md, borderLeftWidth: 6, borderWidth: 1, borderColor: colors.border, gap: space.md, ...shadow },
   cardTop: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  nome: { fontSize: 17, fontWeight: '700', color: colors.text },
+  codigo: { fontSize: 14, color: colors.muted, marginTop: 4 },
+  paciente: { fontSize: 18, fontWeight: '700', color: colors.text },
   leito: { color: colors.muted, marginTop: 2 },
   pendingBadge: { color: '#B45309', fontWeight: '700', fontSize: 12, marginTop: 5 },
   criticalPending: { color: colors.danger },
