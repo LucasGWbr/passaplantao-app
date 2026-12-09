@@ -13,8 +13,8 @@ export default function EstadoBadge({ estado, small }) {
 }
 
 const s = StyleSheet.create({
-  badge: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 6, paddingHorizontal: space.md, paddingVertical: 5, borderRadius: radius.pill },
+  badge: { maxWidth: '100%', flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 6, paddingHorizontal: space.md, paddingVertical: 5, borderRadius: radius.pill },
   small: { paddingHorizontal: space.sm, paddingVertical: 3 },
   dot: { width: 8, height: 8, borderRadius: 4 },
-  text: { fontSize: 13, fontWeight: '700' },
+  text: { flexShrink: 1, fontSize: 13, fontWeight: '700' },
 });

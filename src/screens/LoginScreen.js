@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   View,
   Text,
@@ -6,11 +6,8 @@ import {
   TouchableOpacity,
   StyleSheet,
   ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
 } from "react-native";
-import { SafeAreaView } from 'react-native-safe-area-context';
+import FormScrollView from '../components/FormScrollView';
 import { useAuth } from "../context/AuthContext";
 import { cores, fontes } from "../theme.js";
 
@@ -20,6 +17,7 @@ export default function LoginScreen() {
   const [senha, setSenha] = useState("");
   const [erro, setErro] = useState(null);
   const [carregando, setCarregando] = useState(false);
+  const senhaInput = useRef(null);
 
   async function handleLogin() {
     if (!email || !senha) {
@@ -36,12 +34,7 @@ export default function LoginScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
-      <KeyboardAvoidingView
-        style={styles.container}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-      >
-      <ScrollView contentInsetAdjustmentBehavior="never" contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
+    <FormScrollView style={styles.container} edges={['top', 'left', 'right']} contentContainerStyle={styles.scrollContent}>
       <View style={styles.logo}>
         <View style={styles.logoCirculo}>
           <Text style={styles.logoIniciais}>PP</Text>
@@ -61,16 +54,29 @@ export default function LoginScreen() {
           keyboardType="email-address"
           value={email}
           onChangeText={setEmail}
+          autoCorrect={false}
+          autoComplete="email"
+          accessibilityLabel="Email"
+          returnKeyType="next"
+          submitBehavior="submit"
+          onSubmitEditing={() => senhaInput.current?.focus()}
         />
 
         <Text style={styles.label}>Senha</Text>
         <TextInput
+          ref={senhaInput}
           style={styles.input}
           placeholder="Sua senha"
           placeholderTextColor={cores.placeholder}
           secureTextEntry
           value={senha}
           onChangeText={setSenha}
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="current-password"
+          accessibilityLabel="Senha"
+          returnKeyType="go"
+          onSubmitEditing={() => { if (!carregando) handleLogin(); }}
         />
 
         {erro && <Text style={styles.erro}>{erro}</Text>}
@@ -83,14 +89,11 @@ export default function LoginScreen() {
           )}
         </TouchableOpacity>
       </View>
-      </ScrollView>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+    </FormScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: cores.fundo },
   container: {
     flex: 1,
     backgroundColor: cores.fundo,
@@ -98,8 +101,11 @@ const styles = StyleSheet.create({
   scrollContent: {
     flexGrow: 1,
     justifyContent: "center",
-    paddingHorizontal: 28,
+    paddingHorizontal: 20,
     paddingVertical: 24,
+    width: '100%',
+    maxWidth: 480,
+    alignSelf: 'center',
   },
   logo: { alignItems: "center", marginBottom: 20 },
   logoCirculo: {
@@ -142,7 +148,7 @@ const styles = StyleSheet.create({
   input: {
     backgroundColor: "#FFFFFF",
     borderWidth: 1,
-    borderColor: cores.borda,
+    borderColor: cores.textoSecundario,
     color: cores.texto,
     borderRadius: 10,
     paddingHorizontal: 14,
@@ -160,7 +166,8 @@ const styles = StyleSheet.create({
   botao: {
     backgroundColor: cores.azul,
     borderRadius: 11,
-    height: 48,
+    minHeight: 48,
+    padding: 12,
     alignItems: "center",
     justifyContent: "center",
     marginTop: 6,
@@ -169,5 +176,6 @@ const styles = StyleSheet.create({
     color: "#FFFFFF",
     fontFamily: fontes.semibold,
     fontSize: 15,
+    textAlign: 'center',
   },
 });

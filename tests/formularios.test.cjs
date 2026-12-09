@@ -113,7 +113,7 @@ test('mantém a avaliação crítica anterior quando a última passagem é técn
 });
 
 const React = { Fragment: 'Fragment', createElement: (tipo, props, ...filhos) => ({ tipo, props: props ?? {}, filhos }) };
-const componentes = Object.fromEntries(['View', 'Text', 'TextInput', 'ScrollView', 'KeyboardAvoidingView', 'ActivityIndicator', 'TouchableOpacity', 'Pressable', 'EstadoBadge'].map((tipo) => [tipo, tipo]));
+const componentes = Object.fromEntries(['View', 'Text', 'TextInput', 'ScrollView', 'FormScrollView', 'KeyboardAvoidingView', 'ActivityIndicator', 'TouchableOpacity', 'Pressable', 'EstadoBadge'].map((tipo) => [tipo, tipo]));
 const niveis = modulo('src/utils/formatters.js', 'NIVEIS_DEPENDENCIA');
 const internacao = modulo('src/utils/internacao.js', '{ AVISO_MIGRACAO_INTERNACAO, CODIGO_INTERNACAO_INDISPONIVEL, codigoInternacao }');
 const tema = modulo('src/theme.js', '{ colors, space, radius, shadow, estadoVisual }');

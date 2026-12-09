@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, Alert, StyleSheet, ActivityIndicator, Modal, FlatList } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, Alert, StyleSheet, ActivityIndicator, Modal, FlatList, Keyboard } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import FormScrollView from '../components/FormScrollView';
 import { pacientesApi, leitosApi } from '../services/api';
 import { colors, space, radius, shadow } from '../theme.js';
 import { AVISO_MIGRACAO_INTERNACAO, CODIGO_INTERNACAO_INDISPONIVEL, codigoInternacao, dadosPessoaisParaInternacao } from '../utils/internacao';
@@ -59,7 +61,7 @@ export default function PacienteFormScreen({ route, navigation }) {
   };
 
   return (
-    <View style={s.container}>
+    <FormScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={s.container}>
       <View style={s.card}>
         <Text style={s.label}>ID de internação</Text>
         {editando ? (
@@ -74,7 +76,7 @@ export default function PacienteFormScreen({ route, navigation }) {
         )}
         {camposReaproveitados.length > 0 && <Text style={s.helper}>Dados pessoais reaproveitados: {camposReaproveitados.join(', ')}.</Text>}
         <Text style={[s.label, { marginTop: space.md }]}>Leito livre</Text>
-        <TouchableOpacity style={s.input} onPress={() => setModalLeitos(true)} disabled={loadingLeitos}>
+        <TouchableOpacity style={s.input} onPress={() => { Keyboard.dismiss(); setModalLeitos(true); }} disabled={loadingLeitos}>
           <Text style={{ color: leitoId ? colors.text : colors.muted }}>
             {loadingLeitos ? 'Carregando leitos…' : leitos.find((l) => l.id === leitoId)?.identificacao ?? (leitoId ? paciente?.leito : null) ?? 'Selecionar leito'}
           </Text>
@@ -86,7 +88,7 @@ export default function PacienteFormScreen({ route, navigation }) {
       </TouchableOpacity>
       <Modal visible={modalLeitos} transparent animationType="slide" onRequestClose={() => setModalLeitos(false)}>
         <View style={s.modalBackdrop}>
-          <View style={s.modalCard}>
+          <SafeAreaView edges={['bottom', 'left', 'right']} style={s.modalCard}>
             <Text style={s.modalTitle}>Escolha um leito livre</Text>
             <FlatList
               data={leitos}
@@ -105,27 +107,27 @@ export default function PacienteFormScreen({ route, navigation }) {
               </TouchableOpacity>
             )}
             <TouchableOpacity style={s.cancelButton} onPress={() => setModalLeitos(false)}><Text style={s.cancelText}>Fechar</Text></TouchableOpacity>
-          </View>
+          </SafeAreaView>
         </View>
       </Modal>
-    </View>
+    </FormScrollView>
   );
 }
 
 const s = StyleSheet.create({
-  container: { flex: 1, padding: space.lg, backgroundColor: colors.bg, gap: space.lg, width: '100%', maxWidth: 720, alignSelf: 'center' },
+  container: { padding: space.lg, backgroundColor: colors.bg, gap: space.lg, width: '100%', maxWidth: 720, alignSelf: 'center' },
   card: { backgroundColor: colors.surface, borderRadius: radius.md, padding: space.lg, gap: space.sm, borderWidth: 1, borderColor: colors.border, ...shadow },
   label: { fontSize: 12, fontWeight: '700', color: colors.muted, textTransform: 'uppercase', letterSpacing: 0.6 },
   codigo: { fontSize: 20, fontWeight: '700', color: colors.text },
-  input: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm, padding: space.md, fontSize: 16, color: colors.text, backgroundColor: colors.bg },
+  input: { borderWidth: 1, borderColor: colors.muted, borderRadius: radius.sm, padding: space.md, fontSize: 16, color: colors.text, backgroundColor: colors.bg },
   btn: { backgroundColor: colors.primary, padding: 16, borderRadius: radius.md, alignItems: 'center' },
-  btnText: { color: '#fff', fontWeight: '700', fontSize: 16 },
+  btnText: { color: '#fff', fontWeight: '700', fontSize: 16, textAlign: 'center' },
   helper: { color: colors.muted, fontSize: 13, marginTop: space.sm },
   modalBackdrop: { flex: 1, backgroundColor: '#0007', justifyContent: 'flex-end' },
   modalCard: { backgroundColor: colors.surface, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, padding: space.lg, maxHeight: '70%' },
   modalTitle: { color: colors.text, fontSize: 18, fontWeight: '700', marginBottom: space.md },
-  leitoOption: { borderBottomWidth: 1, borderColor: colors.border, paddingVertical: space.md, flexDirection: 'row', justifyContent: 'space-between' },
-  optionText: { color: colors.text, fontSize: 16 },
+  leitoOption: { borderBottomWidth: 1, borderColor: colors.border, minHeight: 48, paddingVertical: space.md, flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, justifyContent: 'space-between' },
+  optionText: { color: colors.text, fontSize: 16, flexShrink: 1 },
   selectedMark: { color: colors.primary, fontWeight: '700' },
   cancelButton: { marginTop: space.md, padding: space.md, alignItems: 'center' },
   cancelText: { color: colors.primary, fontWeight: '700' },

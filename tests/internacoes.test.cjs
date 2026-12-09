@@ -92,7 +92,7 @@ test('busca pode localizar pelo ID público, nome ou leito sem mostrar o UUID co
 });
 
 const React = { Fragment: 'Fragment', createElement: (tipo, props, ...filhos) => ({ tipo, props: props ?? {}, filhos }) };
-const elementos = Object.fromEntries(['View', 'Text', 'TextInput', 'FlatList', 'TouchableOpacity', 'ActivityIndicator', 'Pressable', 'Modal', 'RefreshControl', 'EstadoBadge'].map((tipo) => [tipo, tipo]));
+const elementos = Object.fromEntries(['View', 'Text', 'TextInput', 'FlatList', 'FormScrollView', 'SafeAreaView', 'TouchableOpacity', 'ActivityIndicator', 'Pressable', 'Modal', 'RefreshControl', 'EstadoBadge'].map((tipo) => [tipo, tipo]));
 
 function localizar(arvore, condicao) {
   if (!arvore || typeof arvore !== 'object') return null;
@@ -142,6 +142,7 @@ test('readmissão preserva dados pessoais e exige um leito para um novo registro
   const criada = { id: 'uuid-novo', codigo_internacao: 'INT-101' };
   const formulario = modulo('src/screens/PacienteFormScreen.js', 'PacienteFormScreen', {
     ...contextoTela,
+    Keyboard: { dismiss() {} },
     Alert: { alert: (...args) => operacoes.push(['alerta', ...args]) },
     pacientesApi: { create: async (payload) => { operacoes.push(['criar', payload]); return criada; } },
     leitosApi: { listLivresBySetor: async (setor, id) => { operacoes.push(['leitos', setor, id]); return [novoLeito]; } },

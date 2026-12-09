@@ -53,20 +53,18 @@ export default function SetoresScreen({ navigation }) {
 
   return (
     <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
-      <Text style={styles.saudacao}>Olá, {profissional?.nome?.split(" ")[0]}</Text>
-      <Text style={styles.titulo}>Selecione o setor</Text>
-
-      {perfilCoordenacao && (
-        <TouchableOpacity style={styles.gerenciarFuncionarios} onPress={() => navigation.navigate('Administracao')}>
-          <Text style={styles.gerenciarLeitosTexto}>Painel de administração</Text>
-        </TouchableOpacity>
-      )}
-
       <FlatList
         contentInsetAdjustmentBehavior="never"
         data={setores}
         keyExtractor={(item) => item.id}
         contentContainerStyle={{ paddingBottom: 24 }}
+        ListHeaderComponent={<>
+          <Text style={styles.saudacao}>Olá, {profissional?.nome?.split(" ")[0]}</Text>
+          <Text style={styles.titulo}>Selecione o setor</Text>
+          {perfilCoordenacao && <TouchableOpacity style={styles.gerenciarFuncionarios} onPress={() => navigation.navigate('Administracao')}>
+            <Text style={styles.gerenciarLeitosTexto}>Painel de administração</Text>
+          </TouchableOpacity>}
+        </>}
         ListEmptyComponent={
           <Text style={styles.vazio}>Nenhum setor vinculado a este profissional.</Text>
         }
@@ -110,7 +108,7 @@ const styles = StyleSheet.create({
   gerenciarLeitos: { borderTopWidth: 1, borderTopColor: cores.borda, marginTop: 12, paddingTop: 10 },
   gerenciarFuncionarios: { alignSelf: 'flex-start', borderWidth: 1, borderColor: cores.borda, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 9, marginBottom: 14, backgroundColor: cores.card },
   gerenciarLeitosTexto: { color: cores.azul, fontSize: 13, fontFamily: fontes.semibold },
-  cardTitulo: { color: cores.texto, fontSize: 16, fontFamily: fontes.semibold },
+  cardTitulo: { flex: 1, marginRight: 12, color: cores.texto, fontSize: 16, fontFamily: fontes.semibold },
   cardSeta: { color: cores.azul, fontSize: 20, fontFamily: fontes.regular },
   vazio: { color: cores.textoSecundario, fontFamily: fontes.regular, marginTop: 20, textAlign: "center" },
   sair: { paddingVertical: 14, alignItems: "center", marginTop: "auto", marginBottom: 20 },

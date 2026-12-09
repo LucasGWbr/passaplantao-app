@@ -32,7 +32,7 @@ function strings(tree) {
 test('lista abre a chave interna correta em reinternações homônimas e apresenta nome antes de código e leito', async () => {
   const util = load('src/utils/internacao.js', '{ codigoInternacao, filtrarInternacoes, CODIGO_INTERNACAO_INDISPONIVEL, AVISO_MIGRACAO_INTERNACAO }');
   const hooks = [];
-  const scopes = ['View','Text','TextInput','FlatList','TouchableOpacity','Pressable','RefreshControl','EstadoBadge'];
+  const scopes = ['View','Text','TextInput','FlatList','KeyboardAvoidingView','TouchableOpacity','Pressable','RefreshControl','EstadoBadge'];
   const calls = [];
   let cursor = 0;
   let focus;
@@ -44,6 +44,8 @@ test('lista abre a chave interna correta em reinternações homônimas e apresen
     colors: {}, space: {}, radius: {}, shadow: {},
     estadoVisual: () => ({ cor: 'cor' }), formatData: () => 'data de teste',
     useSafeAreaInsets: () => ({ bottom: 0 }),
+    useHeaderHeight: () => 88,
+    Keyboard: { dismiss() {} },
     useMemo: (fn) => fn(),
     useCallback: (fn) => fn,
     useFocusEffect: (fn) => { focus = fn; },

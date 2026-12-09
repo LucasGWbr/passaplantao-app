@@ -15,7 +15,8 @@
       "supportsTablet": true
     },
     "android": {
-      "package": "com.passaplantao.app"
+      "package": "com.passaplantao.app",
+      "softwareKeyboardLayoutMode": "resize"
     },
     "web": {
       "bundler": "metro"

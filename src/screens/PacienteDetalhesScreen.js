@@ -106,7 +106,7 @@ export default function PacienteDetalhesScreen({ route, navigation }) {
   const Header = () => (
     <View>
       <View style={s.pacienteCard}>
-        <View style={{ flex: 1 }}>
+        <View>
           <Text accessibilityRole="header" style={s.paciente}>{paciente.identificacao}</Text>
           <Text style={s.codigo}>{codigo ?? CODIGO_INTERNACAO_INDISPONIVEL}</Text>
           {!!paciente.leito && <Text style={s.leito}>Leito {paciente.leito}</Text>}
@@ -187,16 +187,16 @@ export default function PacienteDetalhesScreen({ route, navigation }) {
 const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
   list: { padding: space.lg, width: '100%', maxWidth: 720, alignSelf: 'center' },
-  pacienteCard: { flexDirection: 'row', alignItems: 'center', gap: space.md, backgroundColor: colors.surface, borderRadius: radius.lg, padding: space.lg, marginBottom: space.xl, borderWidth: 1, borderColor: colors.border, ...shadow },
+  pacienteCard: { gap: space.md, backgroundColor: colors.surface, borderRadius: radius.lg, padding: space.lg, marginBottom: space.xl, borderWidth: 1, borderColor: colors.border, ...shadow },
   codigo: { fontSize: 14, fontFamily: 'Inter_400Regular', color: colors.muted, marginTop: 4 },
   paciente: { fontSize: 22, fontFamily: 'Inter_700Bold', color: colors.text },
   leito: { color: colors.muted, marginTop: 2 },
-  relatorioBotao: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 48, paddingHorizontal: space.lg, paddingVertical: space.sm, marginBottom: space.lg, borderRadius: radius.md, borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.surface },
+  relatorioBotao: { maxWidth: '100%', alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 48, paddingHorizontal: space.lg, paddingVertical: space.sm, marginBottom: space.lg, borderRadius: radius.md, borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.surface },
   relatorioOcupado: { opacity: 0.7 },
-  relatorioTexto: { fontFamily: 'Inter_600SemiBold', fontSize: 15, color: colors.primary },
+  relatorioTexto: { flexShrink: 1, fontFamily: 'Inter_600SemiBold', fontSize: 15, color: colors.primary },
   relatorioErro: { color: '#991B1B', marginBottom: space.md, lineHeight: 21 },
   secao: { fontFamily: 'Inter_600SemiBold', fontSize: 18, lineHeight: 26, color: colors.primary, marginBottom: space.sm, marginTop: space.xs },
   empty: { textAlign: 'center', marginVertical: space.xl, color: colors.muted },
-  fab: { position: 'absolute', right: space.lg, backgroundColor: colors.primary, paddingHorizontal: space.xl, paddingVertical: 14, borderRadius: radius.pill, ...shadow, shadowOpacity: 0.25 },
-  fabText: { color: '#fff', fontFamily: 'Inter_700Bold', fontSize: 15 },
+  fab: { position: 'absolute', right: space.lg, maxWidth: '90%', backgroundColor: colors.primary, paddingHorizontal: space.xl, paddingVertical: 14, borderRadius: radius.pill, ...shadow, shadowOpacity: 0.25 },
+  fabText: { color: '#fff', fontFamily: 'Inter_700Bold', fontSize: 15, textAlign: 'center' },
 });

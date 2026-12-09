@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, Alert, StyleSheet, ActivityIndicator, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, Alert, StyleSheet, ActivityIndicator, ScrollView } from 'react-native';
+import FormScrollView from '../components/FormScrollView';
 import { useFocusEffect } from '@react-navigation/native';
 import { useAuth } from '../context/AuthContext';
 import { passagensApi, checklistApi, ESTADOS_GERAIS, getMeuProfissionalId, getPerfilFormularioAtual } from '../services/api';
@@ -121,8 +122,8 @@ export default function NovaPassagemScreen({ route, navigation }) {
   const cabecalho = (
     <View>
       <Text style={s.helper}>Passagem de plantão</Text>
-      <Text accessibilityRole="header" style={s.titulo}>{codigo ?? CODIGO_INTERNACAO_INDISPONIVEL}</Text>
-      <Text style={s.paciente}>{paciente.identificacao}{paciente.leito ? ` · Leito ${paciente.leito}` : ''}</Text>
+      <Text accessibilityRole="header" style={s.titulo}>{paciente.identificacao}</Text>
+      <Text style={s.helper}>{codigo ?? CODIGO_INTERNACAO_INDISPONIVEL}{paciente.leito ? ` · Leito ${paciente.leito}` : ''}</Text>
       {!codigo && <Text accessibilityRole="alert" style={s.helper}>{AVISO_MIGRACAO_INTERNACAO}</Text>}
     </View>
   );
@@ -156,8 +157,7 @@ export default function NovaPassagemScreen({ route, navigation }) {
   }
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: colors.bg }} contentContainerStyle={s.container} keyboardShouldPersistTaps="handled">
+    <FormScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={s.container}>
         {cabecalho}
         {paciente.data_nascimento ? <Text style={s.helper}>Nascimento: {paciente.data_nascimento.split('-').reverse().join('/')}</Text> : null}
 
@@ -215,7 +215,7 @@ export default function NovaPassagemScreen({ route, navigation }) {
 
         <View style={s.card}>
           <Text style={s.label}>Observações</Text>
-          <TextInput style={[s.input, { height: 120 }]} multiline value={observacao} onChangeText={setObservacao} textAlignVertical="top" placeholder="Como o paciente está, o que aconteceu no plantão..." placeholderTextColor={colors.muted} />
+          <TextInput style={[s.input, { minHeight: 120 }]} multiline value={observacao} onChangeText={setObservacao} textAlignVertical="top" placeholder="Como o paciente está, o que aconteceu no plantão..." placeholderTextColor={colors.muted} />
         </View>
 
         <View style={s.card}>
@@ -240,8 +240,8 @@ export default function NovaPassagemScreen({ route, navigation }) {
                   <Text style={s.helper}>{item.confirmado ? 'Confirmado · não pode ser alterado' : 'Registrado por outro profissional · sem permissão para editar'}</Text>
                 </View>
               ) : <>
-                <TextInput style={[s.input, { flex: 1 }]} value={item.descricao} onChangeText={(descricao) => setItemChecklist(idx, { descricao })} placeholder="Item a verificar" placeholderTextColor={colors.muted} />
-                <TouchableOpacity onPress={() => item.id ? setItemChecklist(idx, { cancelarAgora: true }) : removeItemChecklist(idx)}><Text style={s.del}>{item.id ? 'Cancelar item' : 'Remover'}</Text></TouchableOpacity>
+                <TextInput style={s.input} multiline textAlignVertical="top" value={item.descricao} onChangeText={(descricao) => setItemChecklist(idx, { descricao })} placeholder="Item a verificar" placeholderTextColor={colors.muted} />
+                <TouchableOpacity style={s.removeChecklist} onPress={() => item.id ? setItemChecklist(idx, { cancelarAgora: true }) : removeItemChecklist(idx)}><Text style={s.del}>{item.id ? 'Cancelar item' : 'Remover'}</Text></TouchableOpacity>
                 {!item.id && <View style={s.priorityRow}>
                   {[
                     ['critico', 'Crítico'],
@@ -267,8 +267,7 @@ export default function NovaPassagemScreen({ route, navigation }) {
         <TouchableOpacity style={[s.btn, s.finalizarBtn, salvamentoBloqueado && { opacity: 0.5 }]} onPress={() => Alert.alert('Finalizar passagem?', 'Após finalizar, o registro não poderá ser editado ou excluído. A próxima equipe poderá consultar e confirmar o recebimento dos cuidados.', [{ text: 'Continuar preenchendo', style: 'cancel' }, { text: 'Finalizar definitivamente', onPress: () => salvar(false) }])} disabled={salvamentoBloqueado}>
           <Text style={s.btnText}>Finalizar passagem definitivamente</Text>
         </TouchableOpacity>
-      </ScrollView>
-    </KeyboardAvoidingView>
+    </FormScrollView>
   );
 }
 
@@ -279,14 +278,15 @@ const s = StyleSheet.create({
   paciente: { fontSize: 18, fontFamily: 'Inter_700Bold', color: colors.text },
   card: { backgroundColor: colors.surface, borderRadius: radius.md, padding: space.lg, gap: space.sm, borderWidth: 1, borderColor: colors.border, ...shadow },
   label: { fontSize: 20, lineHeight: 28, fontFamily: 'Inter_600SemiBold', color: colors.primary },
-  input: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm, padding: space.md, fontFamily: 'Inter_400Regular', fontSize: 16, color: colors.text, backgroundColor: colors.surface },
+  input: { borderWidth: 1, borderColor: colors.muted, borderRadius: radius.sm, padding: space.md, fontFamily: 'Inter_400Regular', fontSize: 16, color: colors.text, backgroundColor: colors.surface },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-  chip: { borderWidth: 1.5, borderRadius: radius.pill, paddingHorizontal: space.lg, paddingVertical: 8 },
+  chip: { maxWidth: '100%', minHeight: 48, justifyContent: 'center', borderWidth: 1.5, borderRadius: radius.pill, paddingHorizontal: space.lg, paddingVertical: 8 },
   pendRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   pendTxt: { flex: 1, color: colors.text, fontSize: 15 },
   addBtn: { backgroundColor: colors.primary, paddingHorizontal: space.lg, paddingVertical: 14, borderRadius: radius.sm },
   addTxt: { color: '#fff', fontFamily: 'Inter_700Bold' },
   del: { color: colors.danger, fontFamily: 'Inter_600SemiBold' },
+  removeChecklist: { minHeight: 48, justifyContent: 'center', alignSelf: 'flex-start', paddingHorizontal: space.sm },
   helper: { color: colors.muted, fontFamily: 'Inter_400Regular', fontSize: 14, lineHeight: 22 },
   confirmedChecklistItem: { gap: space.xs },
   confirmedChecklistText: { color: colors.text, fontSize: 15, fontFamily: 'Inter_600SemiBold' },
@@ -299,6 +299,9 @@ const s = StyleSheet.create({
   priorityText: { color: colors.muted, fontSize: 12, fontFamily: 'Inter_700Bold' },
   priorityTextSelected: { color: colors.text },
   addChecklist: {
+    maxWidth: '100%',
+    minHeight: 48,
+    justifyContent: 'center',
     backgroundColor: '#EFF6FF',
     borderWidth: 1.5,
     borderColor: colors.primary,
@@ -314,12 +317,12 @@ const s = StyleSheet.create({
   sectionTitle: { color: colors.primary, fontFamily: 'Inter_600SemiBold', fontSize: 20, lineHeight: 28 },
   field: { gap: 8, paddingVertical: 8 },
   fieldLabel: { color: colors.text, fontFamily: 'Inter_600SemiBold', fontSize: 14 },
-  option: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 12, minHeight: 44, justifyContent: 'center' },
+  option: { maxWidth: '100%', borderWidth: 1, borderColor: colors.border, borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 12, minHeight: 48, justifyContent: 'center' },
   optionSelected: { backgroundColor: '#E8F3FA', borderColor: colors.primary, borderWidth: 2 },
   optionText: { color: colors.text, fontFamily: 'Inter_400Regular', fontSize: 16, lineHeight: 24 },
   optionTextSelected: { color: colors.primary, fontFamily: 'Inter_700Bold' },
   btn: { backgroundColor: colors.primary, padding: 16, borderRadius: radius.md, alignItems: 'center', marginTop: space.sm },
-  btnText: { color: '#fff', fontFamily: 'Inter_700Bold', fontSize: 16 },
+  btnText: { color: '#fff', fontFamily: 'Inter_700Bold', fontSize: 16, textAlign: 'center' },
   rascunhoBtn: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.primary },
   finalizarBtn: { backgroundColor: colors.primary, marginTop: 0 },
 });

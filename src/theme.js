@@ -6,7 +6,7 @@ export const colors = {
   muted: '#64748B',
   border: '#D9E2EC',
   primary: '#0D4F86',
-  danger: '#EF4444',
+  danger: '#B91C1C',
   success: '#10B981',
 };
 
@@ -44,10 +44,10 @@ export const shadow = {
 const semAcento = (s = '') => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 
 const VERDE = { cor: '#047857', fundo: '#DCFCE7' };
-const AMBAR = { cor: '#D97706', fundo: '#FEF3C7' };
-const VERMELHO = { cor: '#EF4444', fundo: '#FEE2E2' };
-const AZUL = { cor: '#2563EB', fundo: '#DBEAFE' };
-const CINZA = { cor: '#94A3B8', fundo: '#F1F5F9' };
+const AMBAR = { cor: '#92400E', fundo: '#FEF3C7' };
+const VERMELHO = { cor: '#B91C1C', fundo: '#FEE2E2' };
+const AZUL = { cor: '#1D4ED8', fundo: '#DBEAFE' };
+const CINZA = { cor: '#475569', fundo: '#F1F5F9' };
 
 // Retorna { cor, fundo, rotulo } para qualquer texto de estado_geral.
 export function estadoVisual(estado) {

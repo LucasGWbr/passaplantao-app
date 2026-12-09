@@ -20,7 +20,7 @@ export default function PassagemCard({
 
   const header = (
     <View style={s.header}>
-      <View style={{ flex: 1, gap: space.xs }}>
+      <View style={{ gap: space.xs }}>
         <View style={s.headerTop}>
           <EstadoBadge estado={item.estado_geral} small />
           <Text style={[s.draftBadge, !item.rascunho && s.finalBadge]}>{item.rascunho ? 'Em preenchimento' : 'Finalizada'}</Text>

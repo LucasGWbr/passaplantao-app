@@ -5,9 +5,12 @@ import { useAuth } from '../context/AuthContext';
 import { podeAdministrar } from '../utils/permissoes';
 import { administracaoApi } from '../services/api';
 import { colors, fontes } from '../theme';
+import FormScrollView from '../components/FormScrollView';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const tipos = [['setores', 'Setores'], ['funcoes', 'Funções'], ['quartos', 'Quartos']];
 export default function AdministracaoScreen({ navigation }) {
+  const insets = useSafeAreaInsets();
   const { profissional } = useAuth();
   const permitido = podeAdministrar(profissional);
   const [tipo, setTipo] = useState('setores');
@@ -44,7 +47,7 @@ export default function AdministracaoScreen({ navigation }) {
     } },
   ]);
   if (!permitido) return <View style={s.page}><Text style={s.text}>Acesso exclusivo de gerente/administrador.</Text></View>;
-  return <ScrollView style={s.page} contentContainerStyle={s.content}>
+  return <ScrollView style={s.page} contentInsetAdjustmentBehavior="never" contentContainerStyle={[s.content, { paddingBottom: insets.bottom + 24 }]}>
     <Text style={s.title}>Administração</Text>
     <Text style={s.hint}>Gerencie a equipe e a estrutura do hospital.</Text>
     <TouchableOpacity style={s.primary} onPress={() => navigation.navigate('Funcionarios')}><Text style={s.primaryText}>Funcionários e acessos</Text></TouchableOpacity>
@@ -64,25 +67,25 @@ export default function AdministracaoScreen({ navigation }) {
       </View>
     </View>)}
     <Modal visible={!!form} transparent animationType="slide" onRequestClose={() => { if (!saving) setForm(null); }}>
-      <View style={s.backdrop}><ScrollView contentContainerStyle={s.dialogScroll} keyboardShouldPersistTaps="handled"><View style={s.dialog}>
+      <FormScrollView modal edges={['top', 'left', 'right']} style={s.backdrop} contentContainerStyle={s.dialogScroll}><View style={s.dialog}>
         <Text style={s.name}>{form?.id ? 'Editar cadastro' : 'Novo cadastro'}</Text>
         <Text style={s.text}>Nome</Text>
         <TextInput style={s.input} value={form?.nome ?? ''} onChangeText={(nome) => setForm((f) => ({ ...f, nome }))} />
         {tipo === 'quartos' && <><Text style={s.text}>Setor</Text><View style={s.row}>{setores.filter((setor) => setor.ativo || setor.id === form?.setor_id).map((setor) => <TouchableOpacity key={setor.id} style={[s.tab, form?.setor_id === setor.id && s.selected]} onPress={() => setForm((f) => ({ ...f, setor_id: setor.id }))}><Text style={form?.setor_id === setor.id ? s.primaryText : s.text}>{setor.nome}</Text></TouchableOpacity>)}</View></>}
         <TouchableOpacity style={s.primary} disabled={saving} onPress={salvar}>{saving ? <ActivityIndicator color="#fff" /> : <Text style={s.primaryText}>Salvar</Text>}</TouchableOpacity>
         <TouchableOpacity style={s.tab} disabled={saving} onPress={() => setForm(null)}><Text style={s.link}>Cancelar</Text></TouchableOpacity>
-      </View></ScrollView></View>
+      </View></FormScrollView>
     </Modal>
   </ScrollView>;
 }
 const s = StyleSheet.create({
- page: { flex: 1, backgroundColor: colors.bg }, content: { padding: 16, gap: 16, paddingBottom: 48 },
+ page: { flex: 1, backgroundColor: colors.bg }, content: { padding: 16, gap: 16, paddingBottom: 48, width: '100%', maxWidth: 720, alignSelf: 'center' },
  title: { fontFamily: fontes.bold, fontSize: 24, color: colors.primary }, text: { fontFamily: fontes.regular, fontSize: 15, color: colors.text },
  hint: { fontFamily: fontes.regular, fontSize: 14, lineHeight: 22, color: colors.muted },
- row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, tab: { padding: 12, minHeight: 44, borderRadius: 10, justifyContent: 'center' }, selected: { backgroundColor: colors.primary },
- primary: { backgroundColor: colors.primary, padding: 16, borderRadius: 12, alignItems: 'center', minHeight: 48 }, primaryText: { fontFamily: fontes.semibold, color: '#fff', fontSize: 15 },
+ row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, tab: { maxWidth: '100%', padding: 12, minHeight: 48, borderRadius: 10, justifyContent: 'center' }, selected: { backgroundColor: colors.primary },
+ primary: { backgroundColor: colors.primary, padding: 16, borderRadius: 12, alignItems: 'center', minHeight: 48 }, primaryText: { fontFamily: fontes.semibold, color: '#fff', fontSize: 15, textAlign: 'center' },
  link: { color: colors.primary, fontFamily: fontes.semibold, fontSize: 14 }, name: { fontFamily: fontes.semibold, fontSize: 17, color: colors.text },
  card: { backgroundColor: colors.surface, padding: 16, borderWidth: 1, borderColor: colors.border, borderRadius: 12, gap: 8 },
- backdrop: { flex: 1, backgroundColor: '#0006', justifyContent: 'center' }, dialogScroll: { flexGrow: 1, justifyContent: 'center', padding: 24 }, dialog: { padding: 24, backgroundColor: colors.surface, borderRadius: 16, gap: 16 },
- input: { minHeight: 48, padding: 12, borderWidth: 1, borderColor: colors.border, borderRadius: 10, fontSize: 16, color: colors.text },
+ backdrop: { flex: 1, backgroundColor: '#0006' }, dialogScroll: { flexGrow: 1, justifyContent: 'center', padding: 16 }, dialog: { width: '100%', maxWidth: 560, alignSelf: 'center', padding: 20, backgroundColor: colors.surface, borderRadius: 16, gap: 16 },
+ input: { minHeight: 48, padding: 12, borderWidth: 1, borderColor: colors.muted, borderRadius: 10, fontSize: 16, color: colors.text },
 });

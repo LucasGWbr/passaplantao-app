@@ -1,6 +1,7 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { View, Text, TextInput, FlatList, TouchableOpacity, Pressable, Alert, StyleSheet, RefreshControl } from 'react-native';
+import { View, Text, TextInput, FlatList, TouchableOpacity, Pressable, Alert, StyleSheet, RefreshControl, Keyboard, KeyboardAvoidingView } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
+import { useHeaderHeight } from '@react-navigation/elements';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { pacientesApi } from '../services/api';
 import EstadoBadge from '../components/EstadoBadge';
@@ -10,11 +11,13 @@ import { AVISO_MIGRACAO_INTERNACAO, CODIGO_INTERNACAO_INDISPONIVEL, codigoIntern
 export default function PacientesScreen({ route, navigation }) {
   const { setor } = route.params; // { id, nome }
   const insets = useSafeAreaInsets();
+  const headerHeight = useHeaderHeight();
   const [pacientes, setPacientes] = useState([]);
   const [loading, setLoading] = useState(false);
   const [filtro, setFiltro] = useState('ativos');
   const [busca, setBusca] = useState('');
   const [somentePendentes, setSomentePendentes] = useState(false);
+  const [alturaBotao, setAlturaBotao] = useState(56);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -77,12 +80,16 @@ export default function PacientesScreen({ route, navigation }) {
     ) : null;
 
   return (
+    <KeyboardAvoidingView style={s.container} behavior="padding" keyboardVerticalOffset={headerHeight}>
     <View style={s.container}>
       <FlatList
         contentInsetAdjustmentBehavior="automatic"
+        automaticallyAdjustKeyboardInsets={false}
+        keyboardDismissMode="on-drag"
+        keyboardShouldPersistTaps="handled"
         data={listaFinal}
         keyExtractor={(i) => i.id}
-        contentContainerStyle={[s.list, { paddingBottom: insets.bottom + 96 }]}
+        contentContainerStyle={[s.list, { paddingBottom: insets.bottom + alturaBotao + space.lg * 3 }]}
         refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />}
         ListHeaderComponent={(
           <View>
@@ -93,6 +100,8 @@ export default function PacientesScreen({ route, navigation }) {
               placeholder="Buscar por ID, nome ou leito"
               placeholderTextColor={colors.muted}
               accessibilityLabel="Buscar internações por ID, nome ou leito"
+              returnKeyType="search"
+              onSubmitEditing={Keyboard.dismiss}
             />
             {faltaCodigo && <Text accessibilityRole="alert" style={s.avisoCodigo}>{AVISO_MIGRACAO_INTERNACAO}</Text>}
             <View style={s.filters}>
@@ -118,7 +127,7 @@ export default function PacientesScreen({ route, navigation }) {
               onPress={() => navigation.navigate('PacienteDetalhes', { paciente: item })}
             >
               <View style={s.cardTop}>
-                <View style={{ flex: 1 }}>
+                <View>
                   <Text accessibilityRole="header" style={s.paciente}>{item.identificacao}</Text>
                   <Text style={s.codigo}>{codigoInternacao(item) ?? CODIGO_INTERNACAO_INDISPONIVEL}</Text>
                   {!!item.leito && <Text style={s.leito}>Leito {item.leito}</Text>}
@@ -136,11 +145,11 @@ export default function PacientesScreen({ route, navigation }) {
                   {avaliacaoAnterior ? `\nÚltima avaliação: ${formatData(item.avaliacao.finalizada_em ?? item.avaliacao.data_hora)}` : ''}
                 </Text>
                 <View style={s.actions}>
-                  <TouchableOpacity hitSlop={8} onPress={() => navigation.navigate('PacienteForm', { setor, paciente: item })}>
+                  <TouchableOpacity style={s.cardAction} onPress={() => navigation.navigate('PacienteForm', { setor, paciente: item })}>
                     <Text style={s.edit}>Editar internação</Text>
                   </TouchableOpacity>
                   {item.ativo !== false && (
-                    <TouchableOpacity hitSlop={8} onPress={() => Alert.alert('Encerrar internação', 'Escolha o motivo do encerramento.', [
+                    <TouchableOpacity style={s.cardAction} onPress={() => Alert.alert('Encerrar internação', 'Escolha o motivo do encerramento.', [
                       { text: 'Cancelar', style: 'cancel' },
                       { text: 'Dar alta', onPress: () => encerrarAtendimento(item, 'alta') },
                       { text: 'Registrar óbito', style: 'destructive', onPress: () => encerrarAtendimento(item, 'óbito') },
@@ -157,11 +166,13 @@ export default function PacientesScreen({ route, navigation }) {
 
       {filtro !== 'desativados' && <TouchableOpacity
         style={[s.fab, { bottom: insets.bottom + space.lg }]}
-        onPress={() => navigation.navigate('PacienteForm', { setor })}
+        onLayout={(event) => setAlturaBotao(event.nativeEvent.layout.height)}
+        onPress={() => { Keyboard.dismiss(); navigation.navigate('PacienteForm', { setor }); }}
       >
         <Text style={s.fabText}>+ Nova internação</Text>
       </TouchableOpacity>}
     </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -169,30 +180,31 @@ const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
   list: { padding: space.lg, width: '100%', maxWidth: 720, alignSelf: 'center' },
   resumoRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginBottom: space.lg },
-  search: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, paddingHorizontal: space.md, paddingVertical: 12, marginBottom: space.md, color: colors.text },
+  search: { minHeight: 48, fontSize: 16, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.muted, borderRadius: radius.md, paddingHorizontal: space.md, paddingVertical: 12, marginBottom: space.md, color: colors.text },
   avisoCodigo: { color: '#991B1B', marginBottom: space.md, lineHeight: 20 },
   filters: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginBottom: space.lg },
-  filterChip: { borderRadius: radius.pill, borderWidth: 1, borderColor: colors.border, paddingHorizontal: space.md, paddingVertical: 8 },
+  filterChip: { maxWidth: '100%', minHeight: 48, justifyContent: 'center', borderRadius: radius.pill, borderWidth: 1, borderColor: colors.border, paddingHorizontal: space.md, paddingVertical: 8 },
   filterChipSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
   filterText: { color: colors.text, fontWeight: '600', fontSize: 13 },
   filterTextSelected: { color: '#fff' },
-  resumoChip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: space.md, paddingVertical: 6, borderRadius: radius.pill },
-  resumoTxt: { fontSize: 12, fontWeight: '700' },
+  resumoChip: { maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: space.md, paddingVertical: 6, borderRadius: radius.pill },
+  resumoTxt: { flexShrink: 1, fontSize: 12, fontWeight: '700' },
   dot: { width: 8, height: 8, borderRadius: 4 },
   card: { backgroundColor: colors.surface, borderRadius: radius.md, padding: space.lg, marginBottom: space.md, borderLeftWidth: 6, borderWidth: 1, borderColor: colors.border, gap: space.md, ...shadow },
-  cardTop: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  cardTop: { gap: space.md },
   codigo: { fontSize: 14, color: colors.muted, marginTop: 4 },
   paciente: { fontSize: 18, fontWeight: '700', color: colors.text },
   leito: { color: colors.muted, marginTop: 2 },
   pendingBadge: { color: '#B45309', fontWeight: '700', fontSize: 12, marginTop: 5 },
   criticalPending: { color: colors.danger },
-  cardBottom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md },
-  data: { flex: 1, color: colors.muted, fontSize: 12 },
-  actions: { flexDirection: 'row', gap: space.lg },
+  cardBottom: { gap: space.sm },
+  data: { color: colors.muted, fontSize: 12 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md },
+  cardAction: { minHeight: 48, justifyContent: 'center', maxWidth: '100%' },
   edit: { color: colors.primary, fontWeight: '600', fontSize: 13 },
   del: { color: colors.danger, fontWeight: '600', fontSize: 13 },
   discharge: { color: colors.muted, fontWeight: '600', fontSize: 13 },
   empty: { textAlign: 'center', marginTop: 48, color: colors.muted },
-  fab: { position: 'absolute', right: space.lg, backgroundColor: colors.primary, paddingHorizontal: space.xl, paddingVertical: 14, borderRadius: radius.pill, ...shadow, shadowOpacity: 0.25 },
-  fabText: { color: '#fff', fontWeight: '700', fontSize: 15 },
+  fab: { position: 'absolute', right: space.lg, maxWidth: '90%', backgroundColor: colors.primary, paddingHorizontal: space.xl, paddingVertical: 14, borderRadius: radius.pill, ...shadow, shadowOpacity: 0.25 },
+  fabText: { color: '#fff', fontWeight: '700', fontSize: 15, textAlign: 'center' },
 });
