@@ -296,7 +296,7 @@ test('monta o alerta somente em sessão autenticada e usa identidade distinta ao
     'PacienteFormScreen', 'LeitosScreen', 'AdministracaoScreen', 'FuncionariosScreen', 'PerfilScreen',
   ].map((nome) => [nome, nome]));
   const Navegador = carregar('src/navigation/AppNavigator.js', 'AppNavigator', {
-    ...telas, React, View: 'View', ActivityIndicator: 'ActivityIndicator', AlertaPlantao: 'AlertaPlantao',
+    ...telas, RegistroAtualProvider: 'RegistroAtualProvider', React, View: 'View', ActivityIndicator: 'ActivityIndicator', AlertaPlantao: 'AlertaPlantao',
     useTema: () => ({ colors: {} }), fontes: {},
     NavigationContainer: 'NavigationContainer', DefaultTheme: { colors: {} },
     createNativeStackNavigator: () => ({ Navigator: 'Navigator', Screen: 'Screen' }), useAuth: () => auth,
@@ -306,7 +306,18 @@ test('monta o alerta somente em sessão autenticada e usa identidade distinta ao
   auth = { loading: true, session: { user: { id: 'a' } } };
   assert.equal(doTipo(Navegador(), 'AlertaPlantao'), null);
   auth.loading = false;
-  assert.equal(doTipo(Navegador(), 'AlertaPlantao').props.key, 'a');
+  const autenticado = Navegador();
+  assert.equal(doTipo(autenticado, 'AlertaPlantao').props.key, 'a');
+  const chaves = autenticado.filhos.filter((filho) => filho && typeof filho === 'object')
+    .map((filho) => filho.props.key).filter((chave) => chave != null);
+  assert.equal(new Set(chaves).size, chaves.length, 'Provider e alerta irmãos devem usar chaves distintas');
+  const stack = doTipo(autenticado, 'Navigator');
+  assert.equal(stack.props.screenOptions.headerBackground, undefined,
+    'Background customizado reserva altura de cabeçalho no native-stack mesmo com headerShown false');
+  for (const nome of ['Setores', 'Pacientes', 'PacienteDetalhes']) {
+    const tela = stack.filhos[0].filhos.find((filho) => filho?.props?.name === nome);
+    assert.equal(tela.props.options.headerShown, false);
+  }
   auth.session = { user: { id: 'b' } };
   assert.equal(doTipo(Navegador(), 'AlertaPlantao').props.key, 'b');
 });

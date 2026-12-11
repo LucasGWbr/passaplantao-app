@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
-function client({ finalized = false, failChecklist = false } = {}) {
+function client({ finalized = false, failChecklist = false, pacienteAtivo = true } = {}) {
   const calls = [];
   let draft = !finalized;
   const supabase = {
@@ -26,7 +26,7 @@ function client({ finalized = false, failChecklist = false } = {}) {
           calls.push({ table, action, payload, filters });
           let data;
           if (table === 'profissionais') data = { id: 'author', ativo: true };
-          if (table === 'pacientes') data = { ativo: true };
+          if (table === 'pacientes') data = { ativo: pacienteAtivo };
           if (table === 'itens_checklist') {
             if (failChecklist && action === 'insert') return Promise.resolve({ error: { message: 'Falha no cuidado' } }).then(resolve, reject);
             data = action === 'select' ? [] : { id: 'care' };
@@ -82,4 +82,13 @@ test('archives a draft without deleting its data', async () => {
   await passagensApi.remove('handover');
   assert.ok(calls.some(c => c.table === 'passagens_plantao' && c.action === 'update' && c.payload.ativo === false));
   assert.ok(!calls.some(c => c.action === 'delete'));
+});
+
+// Regressão da proteção do serviço: não gravar sequer o rascunho após alta.
+test('rejeita nova passagem após alta antes de qualquer gravação, com e sem finalização', async () => {
+  for (const rascunho of [true, false]) {
+    const { passagensApi, calls } = client({ pacienteAtivo: false });
+    await assert.rejects(passagensApi.create({ paciente_id: 'patient', observacao: 'Registro sintético', rascunho }), /recebeu alta/);
+    assert.ok(!calls.some((c) => c.action === 'insert' || c.action === 'update'));
+  }
 });

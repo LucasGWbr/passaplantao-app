@@ -10,21 +10,21 @@ const acao = { action: marca.lima, onAction: marca.ameixa };
 export const temas = {
   branco: {
     ...acao,
-    bg: '#FFFFFF', surface: '#FFFFFF', text: '#302139', muted: '#514358',
-    body: '#43344D', placeholder: '#5D4F65', border: '#E6DFEB', inputBorder: '#897B92',
-    input: '#FAF8FC', soft: '#F2EDF6', bed: '#F5F1F8', primary: '#56396C',
-    warning: '#8B3D18', warningBg: '#FFF0E5',
-    danger: '#991B1B', dangerBg: '#FEE2E2', success: '#365419', successBg: '#EDF5DA',
+    bg: '#F8F6FA', surface: '#FFFFFF', text: '#302139', muted: '#514358',
+    body: '#514358', placeholder: '#5D4F65', border: '#E7E0EB', inputBorder: '#897B92',
+    input: '#FFFFFF', soft: '#F0EAF5', bed: '#F0EAF5', primary: '#58376D', current: '#F3F8E9', currentLine: '#CFDCAF',
+    warning: '#883D1C', warningBg: '#FFF0E6',
+    danger: '#991B1B', dangerBg: '#FEE2E2', success: '#3B541E', successBg: '#EDF5DA',
     info: '#4A3D72', infoBg: '#EEE9FA',
     disabled: '#615369', disabledBg: '#ECE7EF',
     splashBg: '#FFFFFF', splashText: marca.ameixa, splashMuted: '#514358', splashLogo: '#56396C',
   },
   escuro: {
     ...acao,
-    bg: '#211B28', surface: '#302738', text: '#F4EDF8', muted: '#BFB2C7',
-    body: '#E1D4E8', placeholder: '#BFB2C7', border: '#51435B', inputBorder: '#96849F',
-    input: '#302738', soft: '#403149', bed: '#211B28', primary: marca.lima,
-    warning: '#FFC9A8', warningBg: '#4B3027',
+    bg: '#211B28', surface: '#302738', text: '#F4EDF8', muted: '#C7B9CF',
+    body: '#C7B9CF', placeholder: '#BFB2C7', border: '#584961', inputBorder: '#96849F',
+    input: '#292130', soft: '#403149', bed: '#403149', primary: marca.lima, current: '#303727', currentLine: '#596C3C',
+    warning: '#FFD1B4', warningBg: '#4B3027',
     danger: '#FFB9C1', dangerBg: '#522B39', success: marca.lima, successBg: '#373E29',
     info: '#D9CBF8', infoBg: '#423452',
     disabled: '#C8BBD0', disabledBg: '#463A4E',
@@ -40,7 +40,7 @@ export const fontes = {
 };
 
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24 };
-export const radius = { sm: 13, md: 15, lg: 18, pill: 999 };
+export const radius = { sm: 12, md: 13, lg: 21, pill: 999 };
 
 export const shadow = {
   shadowColor: marca.ameixa,

@@ -6,7 +6,8 @@ import { supabase } from "../lib/supabase";
 import { useAuth } from "../context/AuthContext";
 import { useTema } from '../context/TemaContext';
 import { fontes, radius } from "../theme.js";
-import Marca from '../components/Marca';
+import CabecalhoApp from '../components/CabecalhoApp';
+import NavegacaoInferior from '../components/NavegacaoInferior';
 import AvatarPerfil from '../components/AvatarPerfil';
 
 import { podeAdministrar } from '../utils/permissoes';
@@ -48,11 +49,8 @@ export default function SetoresScreen({ navigation }) {
   );
 
   return (
-    <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
-      <View style={styles.topo}>
-        <AvatarPerfil onPress={() => navigation.navigate('Perfil')} />
-        <Marca />
-      </View>
+    <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
+      <View style={styles.topo}><CabecalhoApp navigation={navigation} /></View>
       <FlatList
         contentInsetAdjustmentBehavior="never"
         data={setores}
@@ -83,6 +81,7 @@ export default function SetoresScreen({ navigation }) {
         )}
       />
 
+      <NavegacaoInferior navigation={navigation} ativo="Setores" />
     </SafeAreaView>
   );
 }
@@ -90,7 +89,7 @@ export default function SetoresScreen({ navigation }) {
 const criarEstilos = (colors) => StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
   lista: { paddingHorizontal: 20, paddingTop: 14, paddingBottom: 24, width: '100%', maxWidth: 720, alignSelf: 'center' },
-  topo: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 14, paddingHorizontal: 20, paddingVertical: 12, width: '100%', maxWidth: 720, alignSelf: 'center' },
+  topo: { paddingHorizontal: 20, width: '100%', maxWidth: 720, alignSelf: 'center' },
   saudacao: { color: colors.muted, fontSize: 14, fontFamily: fontes.semibold, marginBottom: 6 },
   titulo: { color: colors.text, fontSize: 31, letterSpacing: -1.1, fontFamily: fontes.bold, marginBottom: 20 },
   card: {

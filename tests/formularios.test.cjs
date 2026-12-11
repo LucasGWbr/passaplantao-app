@@ -5,7 +5,7 @@ const vm = require('node:vm');
 const { transformSync } = require('@babel/core');
 
 function modulo(arquivo, nome, contexto = {}, jsx = false) {
-  let codigo = fs.readFileSync(arquivo, 'utf8').replace(/^import .*$/gm, '').replace(/^export (default )?/gm, '');
+  let codigo = fs.readFileSync(arquivo, 'utf8').replace(/^import[\s\S]*?from\s+['"][^'"]+['"];?[^\n]*$/gm, '').replace(/^export (default )?/gm, '');
   if (jsx) codigo = transformSync(codigo, { configFile: false, babelrc: false, plugins: ['@babel/plugin-transform-react-jsx'] }).code;
   return vm.runInNewContext(`${codigo}\n(${nome});`, contexto);
 }
@@ -113,10 +113,10 @@ test('mantém a avaliação crítica anterior quando a última passagem é técn
 });
 
 const React = { Fragment: 'Fragment', createElement: (tipo, props, ...filhos) => ({ tipo, props: props ?? {}, filhos }) };
-const componentes = Object.fromEntries(['View', 'Text', 'TextInput', 'ScrollView', 'FormScrollView', 'KeyboardAvoidingView', 'ActivityIndicator', 'TouchableOpacity', 'Pressable', 'EstadoBadge'].map((tipo) => [tipo, tipo]));
+const componentes = Object.fromEntries(['View', 'Text', 'TextInput', 'ScrollView', 'FormScrollView', 'KeyboardAvoidingView', 'ActivityIndicator', 'TouchableOpacity', 'Pressable', 'EstadoBadge', 'Check', 'ClipboardList', 'CircleAlert', 'ChevronDown', 'LockKeyhole', 'ClipboardCheck', 'CheckSquare', 'Square'].map((tipo) => [tipo, tipo]));
 const niveis = modulo('src/utils/formatters.js', 'NIVEIS_DEPENDENCIA');
 const internacao = modulo('src/utils/internacao.js', '{ AVISO_MIGRACAO_INTERNACAO, CODIGO_INTERNACAO_INDISPONIVEL, codigoInternacao }');
-const tema = modulo('src/theme.js', '{ temas, space, radius, shadow, estadoVisual }');
+const tema = modulo('src/theme.js', '{ temas, marca, space, radius, shadow, estadoVisual }');
 const temaPara = (nome) => (criarEstilos) => {
   const colors = tema.temas[nome];
   return { colors, estilos: criarEstilos(colors) };
@@ -158,7 +158,7 @@ function montarTela({ consultar, passagem, nomeTema = 'branco' }) {
   };
   const Tela = modulo('src/screens/NovaPassagemScreen.js', 'NovaPassagemScreen', {
     React, ...componentes, ...tema, ...internacao, ...rotulos, useTema: temaPara(nomeTema), Platform: { OS: 'ios' },
-    StyleSheet: { create: (estilos) => estilos }, Alert: { alert: (...args) => acoes.push(['erro', ...args]) },
+    useRegistroAtual: () => ({ registroId: () => undefined, marcarRegistro() {} }), StyleSheet: { create: (estilos) => estilos }, Alert: { alert: (...args) => acoes.push(['erro', ...args]) },
     BackHandler: { addEventListener: () => ({ remove() {} }) }, HeaderBackButton: 'HeaderBackButton',
     ESTADOS_GERAIS: ['Estável', 'Atenção', 'Crítico'], NIVEIS_DEPENDENCIA: niveis, normalizarFuncaoFormulario: normalizar,
     useAuth: () => ({ session: { user: { id: 'auth' } }, profissional: { funcao: 'Administrador', nivel_acesso: 'admin' } }),
@@ -291,7 +291,7 @@ test('histórico e PDF exibem perfil e subtipo e preservam os dados legados', ()
     { ...comum, id: 'b', perfil_formulario: 'tecnico', tipo_ficha: 'obstetrica', estado_geral: null, ficha: { dor: 'Sim' } },
   ];
   const Cartao = modulo('src/components/PassagemCard.js', 'PassagemCard', {
-    ...componentes, ...tema, ...rotulos, useTema, React, formatData: () => '', STATUS_PENDENCIA: {}, StyleSheet: { create: (estilos) => estilos },
+    ...componentes, ...tema, ...rotulos, useTema, useWindowDimensions: () => ({ width: 390 }), useState: () => [true, () => {}], React, formatData: () => '', STATUS_PENDENCIA: {}, useRegistroAtual: () => ({ registroId: () => undefined, marcarRegistro() {} }), StyleSheet: { create: (estilos) => estilos },
   }, true);
   assert.match(texto(Cartao({ item: passagens[0] })), /Formulário legado · Clínica \/ cirúrgica.*Alta Dependência/);
   assert.match(texto(Cartao({ item: passagens[1] })), /Formulário do técnico de enfermagem · Obstetrícia/);
@@ -326,8 +326,8 @@ function contraste(cor, fundo) {
 
 test('Estado geral e o aviso de cuidado usam as cores da referência com contraste em ambos os temas', async () => {
   for (const [nomeTema, estadoEsperado, avisoEsperado] of [
-    ['branco', { cor: '#302139', fundo: '#FFFFFF' }, { cor: '#8B3D18', fundo: '#FFF0E5' }],
-    ['escuro', { cor: '#F4EDF8', fundo: '#302738' }, { cor: '#FFC9A8', fundo: '#4B3027' }],
+    ['branco', { cor: '#302139', fundo: '#FFFFFF' }, { cor: '#883D1C', fundo: '#FFF0E6' }],
+    ['escuro', { cor: '#F4EDF8', fundo: '#302738' }, { cor: '#FFD1B4', fundo: '#4B3027' }],
   ]) {
     const tela = montarTela({ consultar: async () => 'enfermeiro', nomeTema });
     tela.render();
@@ -337,8 +337,8 @@ test('Estado geral e o aviso de cuidado usam as cores da referência com contras
     assert.ok(contraste(estado.cor, estado.fundo) >= 4.5);
 
     const { PassagemCard, AvisoCuidado } = modulo('src/components/PassagemCard.js', '{ PassagemCard, AvisoCuidado }', {
-      ...componentes, ...tema, ...rotulos, useTema: temaPara(nomeTema), React, formatData: () => '',
-      STATUS_PENDENCIA: {}, StyleSheet: { create: (estilos) => estilos },
+      ...componentes, ...tema, ...rotulos, useTema: temaPara(nomeTema), useWindowDimensions: () => ({ width: 390 }), useState: () => [false, () => {}], React, formatData: () => '',
+      STATUS_PENDENCIA: {}, useRegistroAtual: () => ({ registroId: () => undefined, marcarRegistro() {} }), StyleSheet: { create: (estilos) => estilos },
     }, true);
     const tituloAviso = 'O cuidado precisa de você.';
     const pendencia = { id: 'cuidado', prioridade: 'critico', registrado_por: 'outro' };

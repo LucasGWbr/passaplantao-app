@@ -7,7 +7,7 @@ const jsx = require.resolve(process.cwd() + '/node_modules/@babel/plugin-transfo
 const flat = (data) => JSON.parse(JSON.stringify(data));
 
 function load(file, returned, scope = {}, transform = false) {
-  let source = fs.readFileSync(file, 'utf8').replace(/^import .*$/gm, '').replace(/^export (default )?/gm, '');
+  let source = fs.readFileSync(file, 'utf8').replace(/^import[\s\S]*?from\s+['"][^'"]+['"];?[^\n]*$/gm, '').replace(/^export (default )?/gm, '');
   if (transform) source = transformSync(source, { babelrc: false, configFile: false, plugins: [jsx] }).code;
   return vm.runInNewContext(source + '\n(' + returned + ')', scope);
 }
@@ -34,15 +34,17 @@ test('lista abre a chave interna correta em reinternações homônimas e apresen
   const { temas, fontes, marca, space, radius, shadow } = load('src/theme.js', '{ temas, fontes, marca, space, radius, shadow }');
   let colors = temas.branco;
   const hooks = [];
-  const scopes = ['View','Text','TextInput','FlatList','KeyboardAvoidingView','TouchableOpacity','Pressable','RefreshControl','EstadoBadge','Marca','AvatarPerfil'];
+  const scopes = ['View','Text','TextInput','FlatList','KeyboardAvoidingView','TouchableOpacity','Pressable','RefreshControl','EstadoBadge','Marca','AvatarPerfil','SafeAreaView','CabecalhoApp','NavegacaoInferior','Sun','Building2','CheckCheck','CircleAlert','SquarePen','CircleDashed','Plus','Search','FileCheck2'];
   const calls = [];
   let cursor = 0;
   let focus;
   const screen = load('src/screens/PacientesScreen.js', 'PacientesScreen', {
     ...util,
+    ...load('src/utils/continuidade.js', '{ selecionarContinuidade, idadePaciente, horarioRegistro }'),
+    useWindowDimensions: () => ({ width: 390 }), normalizarFuncaoFormulario: () => 'enfermeiro', useAuth: () => ({ profissional: { id: 'autor' } }),
     ...Object.fromEntries(scopes.map((name) => [name, name])),
     React: { createElement: (type, props, ...children) => ({ type, props: props ?? {}, children }) },
-    StyleSheet: { create: (styles) => styles },
+    useRegistroAtual: () => ({ registroId: () => undefined, marcarRegistro() {} }), StyleSheet: { create: (styles) => styles },
     useTema: (criarEstilos) => ({ colors, estilos: criarEstilos(colors) }),
     fontes, marca, space, radius, shadow,
     estadoVisual: () => ({ cor: 'cor' }), formatData: () => 'data de teste',
@@ -80,7 +82,7 @@ test('lista abre a chave interna correta em reinternações homônimas e apresen
   let view = render();
   assert.deepEqual(view.data, [records[0]]);
   let line = view.renderItem({ item: records[0] });
-  assert.match(strings(line), /^Dado sintéticoINT-256Leito A-02/);
+  assert.match(strings(line), /^Dado sintéticoINT-256A-02/);
   for (colors of [temas.branco, temas.escuro]) {
     const textos = elements(render().renderItem({ item: records[0] }), 'Text');
     const [nome, codigo, leito] = textos;
@@ -96,7 +98,7 @@ test('lista abre a chave interna correta em reinternações homônimas e apresen
   assert.equal(view.data.length, 1);
   assert.equal(view.data[0].id, 'id-privado-antigo');
   line = view.renderItem({ item: view.data[0] });
-  assert.match(strings(line), /^Dado sintéticoINT-7Leito A-01/);
+  assert.match(strings(line), /^Dado sintéticoINT-7A-01/);
   line.props.onPress();
   assert.equal(calls.at(-1)[0], 'PacienteDetalhes');
   assert.equal(calls.at(-1)[1].paciente.id, 'id-privado-antigo');
@@ -105,7 +107,7 @@ test('lista abre a chave interna correta em reinternações homônimas e apresen
   search('b-22');
   view = render();
   assert.equal(view.data[0].id, 'id-privado-legado');
-  assert.match(strings(view.renderItem({ item: view.data[0] })), /^João fictícioID de internação indisponívelLeito B-22/);
+  assert.match(strings(view.renderItem({ item: view.data[0] })), /^João fictícioID de internação indisponívelB-22/);
   assert.match(strings(view.ListHeaderComponent), /Entre em contato com o suporte/);
   search('id-privado-antigo');
   assert.equal(render().data.length, 0);

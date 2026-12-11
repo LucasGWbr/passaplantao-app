@@ -5,7 +5,7 @@ const vm = require('node:vm');
 const { transformSync } = require('@babel/core');
 
 function modulo(arquivo, nome, contexto = {}, jsx = false) {
-  let source = fs.readFileSync(arquivo, 'utf8').replace(/^import .*$/gm, '').replace(/^export (default )?/gm, '');
+  let source = fs.readFileSync(arquivo, 'utf8').replace(/^import[\s\S]*?from\s+['"][^'"]+['"];?[^\n]*$/gm, '').replace(/^export (default )?/gm, '');
   if (jsx) source = transformSync(source, { configFile: false, babelrc: false, plugins: ['@babel/plugin-transform-react-jsx'] }).code;
   return vm.runInNewContext(`${source}\n(${nome});`, contexto);
 }
@@ -92,7 +92,7 @@ test('busca pode localizar pelo ID público, nome ou leito sem mostrar o UUID co
 });
 
 const React = { Fragment: 'Fragment', createElement: (tipo, props, ...filhos) => ({ tipo, props: props ?? {}, filhos }) };
-const elementos = Object.fromEntries(['View', 'Text', 'TextInput', 'FlatList', 'FormScrollView', 'SafeAreaView', 'TouchableOpacity', 'ActivityIndicator', 'Pressable', 'Modal', 'RefreshControl', 'EstadoBadge'].map((tipo) => [tipo, tipo]));
+const elementos = Object.fromEntries(['View', 'Text', 'TextInput', 'FlatList', 'FormScrollView', 'SafeAreaView', 'TouchableOpacity', 'ActivityIndicator', 'Pressable', 'Modal', 'RefreshControl', 'EstadoBadge', 'CabecalhoApp', 'NavegacaoInferior', 'ChevronLeft', 'ChevronDown', 'ArrowDown', 'History', 'Ellipsis', 'SquarePen', 'Plus', 'FileDown'].map((tipo) => [tipo, tipo]));
 
 function localizar(arvore, condicao) {
   if (!arvore || typeof arvore !== 'object') return null;
@@ -105,7 +105,7 @@ function texto(arvore) {
 }
 
 const contextoTela = {
-  ...elementos, ...util, React, space: {}, radius: {}, shadow: {}, StyleSheet: { create: (estilos) => estilos },
+  ...elementos, ...util, React, space: {}, radius: {}, shadow: {}, useRegistroAtual: () => ({ registroId: () => undefined, marcarRegistro() {} }), StyleSheet: { create: (estilos) => estilos },
   useTema: (criarEstilos) => ({ colors: {}, estilos: criarEstilos({}) }),
 };
 
@@ -121,7 +121,10 @@ test('readmissão preserva dados pessoais e exige um leito para um novo registro
   ];
   const rotas = [];
   const detalhes = modulo('src/screens/PacienteDetalhesScreen.js', 'PacienteDetalhesScreen', {
-    ...contextoTela, Platform: { OS: 'ios' }, useSafeAreaInsets: () => ({}), useState: (valor) => [valor, () => {}],
+    ...contextoTela,
+    ...modulo('src/utils/continuidade.js', '{ selecionarContinuidade, criticosAnteriores, idadePaciente }'),
+    useEffect: () => {}, useAuth: () => ({ profissional: {} }), useWindowDimensions: () => ({ width: 390 }), normalizarFuncaoFormulario: () => null,
+    Platform: { OS: 'ios' }, useSafeAreaInsets: () => ({}), useState: (valor) => [valor, () => {}],
     useRef: (current) => ({ current }), useCallback: (fn) => fn, useFocusEffect: () => {},
     avaliacaoMaisRecente: modulo('src/utils/perfilFormulario.js', 'avaliacaoMaisRecente'),
   }, true);

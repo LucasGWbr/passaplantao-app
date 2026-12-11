@@ -37,7 +37,7 @@ export const pacientesApi = {
     requireId(setorId, 'Setor');
     let query = supabase
       .from('pacientes')
-      .select('*, leito_detalhe:leitos!pacientes_leito_id_fkey(id, identificacao), passagens_plantao(id, estado_geral, data_hora, ativo)')
+      .select('*, leito_detalhe:leitos!pacientes_leito_id_fkey(id, identificacao), passagens_plantao(id, estado_geral, data_hora, finalizada_em, profissional_id, perfil_formulario, rascunho, ativo)')
       .eq('setor_id', setorId)
       .eq('passagens_plantao.ativo', true);
     if (filtro === 'ativos') query = query.eq('ativo', true);
@@ -46,14 +46,14 @@ export const pacientesApi = {
       await query
         .order('identificacao')
         .order('data_hora', { referencedTable: 'passagens_plantao', ascending: false })
-        .limit(1, { referencedTable: 'passagens_plantao' })
     ) ?? [];
     if (!Array.isArray(rows)) throw new Error('A lista de pacientes retornou um formato inesperado.');
     const pacientes = rows.map(({ passagens_plantao, leito_detalhe, ...p }) => ({
       ...p,
       leito_id: p.leito_id ?? leito_detalhe?.id ?? null,
       leito: leito_detalhe?.identificacao ?? p.leito ?? null,
-      ultima: passagens_plantao?.[0] ?? null,
+      ultima: passagens_plantao?.find((registro) => registro.rascunho !== true) ?? null,
+      registros: passagens_plantao ?? [],
     }));
     const avaliacoesPorPaciente = new Map();
     if (pacientes.length) {
@@ -63,7 +63,7 @@ export const pacientesApi = {
       }
       for (const avaliacao of resultado.data) avaliacoesPorPaciente.set(String(avaliacao.paciente_id), avaliacao);
     }
-    const passagemIds = pacientes.map((p) => p.ultima?.id).filter(Boolean);
+    const passagemIds = pacientes.flatMap((p) => p.registros.filter((r) => r.rascunho !== true).map((r) => r.id));
     const pendenciasPorPassagem = new Map();
     if (passagemIds.length) {
       const itens = unwrap(await supabase.from('itens_checklist')
@@ -80,7 +80,12 @@ export const pacientesApi = {
     return pacientes.map((p) => ({
       ...p,
       avaliacao: avaliacoesPorPaciente.get(String(p.id)) ?? null,
-      checklistPendente: pendenciasPorPassagem.get(p.ultima?.id) ?? { total: 0, criticos: 0 },
+      pendenciasPorPassagem: Object.fromEntries(p.registros.map((r) => [r.id, pendenciasPorPassagem.get(r.id) ?? { total: 0, criticos: 0 }])),
+      checklistAnterior: pendenciasPorPassagem.get(p.ultima?.id) ?? { total: 0, criticos: 0 },
+      checklistPendente: p.registros.reduce((resumo, registro) => {
+        const pendente = pendenciasPorPassagem.get(registro.id);
+        return { total: resumo.total + (pendente?.total ?? 0), criticos: resumo.criticos + (pendente?.criticos ?? 0) };
+      }, { total: 0, criticos: 0 }),
     }));
   },
 
@@ -221,7 +226,7 @@ export const checklistApi = {
     const passagens = unwrap(await supabase.from('passagens_plantao').select('id').eq('paciente_id', pacienteId).eq('ativo', true)) ?? [];
     if (!passagens.length) return [];
     const rows = unwrap(await supabase.from('itens_checklist')
-      .select('id, passagem_id, descricao, prioridade, registrado_por, registrado_em, atualizado_em, cancelado_em, cancelado_por, confirmacoes_checklist(item_id, confirmado_por, confirmado_em)')
+      .select('id, passagem_id, descricao, prioridade, registrado_por, registrado_em, atualizado_em, cancelado_em, cancelado_por, confirmacoes_checklist(item_id, confirmado_por, confirmado_em, profissionais:profissionais!confirmacoes_checklist_confirmado_por_fkey(nome))')
       .in('passagem_id', passagens.map((p) => p.id))
       .order('registrado_em', { ascending: false })) ?? [];
     return rows.map((item) => ({ ...item, confirmacoes: item.confirmacoes_checklist ?? [], confirmado: !!item.confirmacoes_checklist?.length }));
@@ -229,7 +234,7 @@ export const checklistApi = {
   listByPassagem: async (passagemId) => {
     requireId(passagemId, 'Passagem');
     const rows = unwrap(await supabase.from('itens_checklist')
-      .select('id, passagem_id, descricao, prioridade, registrado_por, registrado_em, atualizado_em, cancelado_em, cancelado_por, confirmacoes_checklist(item_id, confirmado_por, confirmado_em)')
+      .select('id, passagem_id, descricao, prioridade, registrado_por, registrado_em, atualizado_em, cancelado_em, cancelado_por, confirmacoes_checklist(item_id, confirmado_por, confirmado_em, profissionais:profissionais!confirmacoes_checklist_confirmado_por_fkey(nome))')
       .eq('passagem_id', passagemId).order('registrado_em')) ?? [];
     return rows.map((item) => ({ ...item, confirmacoes: item.confirmacoes_checklist ?? [], confirmado: !!item.confirmacoes_checklist?.length }));
   },

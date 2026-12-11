@@ -1,0 +1,13 @@
+Implemente no PassaPlantão o visual aprovado do pacote em docs/referencias-visuais/PassaPlantao_Visual_Aprovado.
+
+Primeiro leia LEIA-ME.md, ESPECIFICACAO.md, estilo-aprovado.css e tokens-visuais.json e abra prototipo-aprovado.html para entender aparência e interações. Use o HTML como referência concreta de composição, não apenas como inspiração de cores. A aprovação é do protótipo “foco no turno”, que substitui os protótipos anteriores.
+
+O projeto fica em C:\Users\lucas\IdeaProjects\passaplantao-app. Confira branch e alterações locais antes de editar: o redesign examinado estava em feat/relatorios-alertas-internacoes; a main examinada ainda era azul. Preserve todo trabalho local e adaptações posteriores.
+
+Prioridade: passagem anterior aberta e dominante, plantão atual logo abaixo e histórico recolhido por padrão. Reproduza também os cards da lista com os estados Anterior/Plantão atual, cabeçalho, navegação inferior e temas branco/escuro do pacote.
+
+Adapte para React Native/Expo usando os dados, serviços e componentes reais. Preserve os formulários completos, distinção técnico/enfermeiro, confirmação por outro profissional, rascunhos, bloqueios no servidor, internações, permissões, relatórios e abertura animada existente. A demonstração tem dados e ficha simplificados: não leve essas simplificações à lógica clínica.
+
+A implementação visual está autorizada. Faça o trabalho e valide; não pare apenas em um plano. Não crie novo design nem altere banco/regras de negócio por iniciativa própria. Se uma incompatibilidade exigir mudança de comportamento, explique antes de fazê-la. Não faça push nem merge sem solicitação.
+
+Ao concluir, apresente comparação visual com a referência nos dois temas, testes executados e diferenças ainda existentes. Se não puder renderizar ou testar nativamente, diga exatamente o que não foi validado e não declare fidelidade visual certificada.

@@ -4,6 +4,7 @@ import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { useAuth } from "../context/AuthContext";
 import { useTema } from "../context/TemaContext";
 import { fontes } from "../theme.js";
+import { RegistroAtualProvider } from '../context/RegistroAtualContext';
 import AlertaPlantao from '../components/AlertaPlantao';
 
 import LoginScreen from "../screens/LoginScreen";
@@ -51,7 +52,6 @@ export default function AppNavigator() {
     <NavigationContainer theme={temaNavegacao}>
       <Stack.Navigator screenOptions={{
         headerTransparent: false,
-        headerBackground: () => <View style={{ flex: 1, backgroundColor: colors.bg }} />,
         headerLargeTitle: false,
         headerStyle: { backgroundColor: colors.bg },
         headerTintColor: colors.primary,
@@ -67,11 +67,11 @@ export default function AppNavigator() {
           <>
             <Stack.Screen name="Setores" component={SetoresScreen} options={{ headerShown: false }} />
             <Stack.Screen name="Perfil" component={PerfilScreen} options={{ title: 'Meu perfil' }} />
-            <Stack.Screen name="Pacientes" component={PacientesScreen} options={opcoesHeader} />
+            <Stack.Screen name="Pacientes" component={PacientesScreen} options={{ headerShown: false }} />
             <Stack.Screen
               name="PacienteDetalhes"
               component={PacienteDetalhesScreen}
-              options={opcoesHeader}
+              options={{ headerShown: false }}
             />
             <Stack.Screen name="NovaPassagem" component={NovaPassagemScreen} options={opcoesHeader} />
             <Stack.Screen name="PacienteForm" component={PacienteFormScreen} options={{ title: 'Paciente' }} />
@@ -86,7 +86,7 @@ export default function AppNavigator() {
 
   return (
     <>
-      {navegacao}
+      <RegistroAtualProvider key={`registros:${session?.user?.id ?? 'sem-sessao'}`}>{navegacao}</RegistroAtualProvider>
       {session?.user?.id && <AlertaPlantao key={session.user.id} usuarioId={session.user.id} />}
     </>
   );

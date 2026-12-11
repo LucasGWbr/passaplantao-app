@@ -3,6 +3,7 @@ import { View, Text, TextInput, TouchableOpacity, Alert, BackHandler, StyleSheet
 import FormScrollView from '../components/FormScrollView';
 import { useFocusEffect } from '@react-navigation/native';
 import { HeaderBackButton } from '@react-navigation/elements';
+import { useRegistroAtual } from '../context/RegistroAtualContext';
 import { useAuth } from '../context/AuthContext';
 import { passagensApi, checklistApi, ESTADOS_GERAIS, getMeuProfissionalId, getPerfilFormularioAtual } from '../services/api';
 import { useTema } from '../context/TemaContext';
@@ -19,6 +20,7 @@ export default function NovaPassagemScreen({ route, navigation }) {
   const { colors, estilos: s } = useTema(criarEstilos);
   const { paciente, passagem } = route.params; // passagem existe => edição
   const { session, profissional } = useAuth();
+  const { marcarRegistro } = useRegistroAtual();
   const usuarioId = session?.user?.id;
   const funcaoCadastro = normalizarFuncaoFormulario(profissional?.funcao);
   const codigo = codigoInternacao(paciente);
@@ -134,8 +136,9 @@ export default function NovaPassagemScreen({ route, navigation }) {
         tipo_ficha: tipoFicha,
         rascunho,
       };
-      if (editando) await passagensApi.update(passagem.id, dados);
-      else await passagensApi.create({ ...dados, paciente_id: paciente.id });
+      const salvo = editando ? await passagensApi.update(passagem.id, dados)
+        : await passagensApi.create({ ...dados, paciente_id: paciente.id });
+      marcarRegistro(paciente.id, meuProfissionalId, salvo?.id ?? passagem?.id);
 
       navigation.goBack();
     } catch (e) {
@@ -399,8 +402,8 @@ export default function NovaPassagemScreen({ route, navigation }) {
 }
 
 const criarEstilos = (colors) => StyleSheet.create({
-  container: { padding: space.lg, gap: space.lg, flexGrow: 1, width: '100%', maxWidth: 720, alignSelf: 'center' },
-  titulo: { fontFamily: 'Inter_700Bold', color: colors.text, fontSize: 31, letterSpacing: -1.1 },
+  container: { padding: 20, gap: space.lg, flexGrow: 1, width: '100%', maxWidth: 720, alignSelf: 'center' },
+  titulo: { fontFamily: 'Inter_700Bold', color: colors.text, fontSize: 27, letterSpacing: -0.8 },
   progresso: { gap: space.sm },
   barras: { flexDirection: 'row', gap: 7 },
   barra: { flex: 1, height: 4, borderRadius: 4, backgroundColor: colors.border },
@@ -409,7 +412,7 @@ const criarEstilos = (colors) => StyleSheet.create({
   etapaTitulo: { color: colors.text, fontFamily: 'Inter_700Bold', fontSize: 23, letterSpacing: -0.5 },
   carregandoPerfil: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   card: { backgroundColor: colors.surface, borderRadius: radius.lg, padding: space.lg, gap: space.sm, borderWidth: 1, borderColor: colors.border, ...shadow },
-  label: { fontSize: 20, lineHeight: 28, fontFamily: 'Inter_600SemiBold', color: colors.text },
+  label: { fontSize: 14, lineHeight: 22, fontFamily: 'Inter_600SemiBold', color: colors.text },
   input: { borderWidth: 1, borderColor: colors.inputBorder, borderRadius: radius.sm, padding: space.md, fontFamily: 'Inter_400Regular', fontSize: 16, color: colors.text, backgroundColor: colors.input },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   chip: { maxWidth: '100%', minHeight: 48, justifyContent: 'center', borderWidth: 1, borderColor: colors.border, borderRadius: radius.pill, paddingHorizontal: space.lg, paddingVertical: 8 },

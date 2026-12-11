@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import NavegacaoInferior from '../components/NavegacaoInferior';
 import AvatarPerfil from '../components/AvatarPerfil';
 import FormScrollView from '../components/FormScrollView';
 import SeletorTema from '../components/SeletorTema';
@@ -15,7 +16,7 @@ function mensagem(erro) {
   return erro?.code === '22023' ? erro.message : 'Não foi possível atualizar seu perfil. Tente novamente.';
 }
 
-export default function PerfilScreen() {
+export default function PerfilScreen({ navigation }) {
   const { session, profissional, signOut, atualizarMeuPerfil } = useAuth();
   const { colors, estilos: s } = useTema(criarEstilos);
   const [form, setForm] = useState(null);
@@ -79,7 +80,7 @@ export default function PerfilScreen() {
   }
 
   return (
-    <FormScrollView style={s.pagina} contentContainerStyle={s.conteudo}>
+    <View style={{ flex: 1, backgroundColor: colors.bg }}><FormScrollView style={s.pagina} contentContainerStyle={s.conteudo}>
       <View style={s.identidade}>
         <AvatarPerfil grande />
         <View style={s.dados}>
@@ -126,7 +127,7 @@ export default function PerfilScreen() {
       ])}>
         <Text style={s.erro}>Sair da conta</Text>
       </Pressable>
-    </FormScrollView>
+    </FormScrollView><NavegacaoInferior navigation={navigation} ativo="Perfil" /></View>
   );
 }
 
