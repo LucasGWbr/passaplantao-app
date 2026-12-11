@@ -72,7 +72,8 @@ function component(responses, initialState = 'active') {
     ...Object.fromEntries(keys.map((key) => [key, key])),
     React: { createElement: (type, props, ...children) => ({ type, props: props ?? {}, children }) },
     StyleSheet: { create: (styles) => styles }, AbortController,
-    colors: {}, fontes: {}, radius: {}, space: {},
+    useTema: (criarEstilos) => ({ estilos: criarEstilos({}) }),
+    fontes: {}, radius: {}, space: {},
     AppState: {
       currentState: initialState,
       addEventListener(type, handler) {

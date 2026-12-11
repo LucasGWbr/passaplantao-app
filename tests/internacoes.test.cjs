@@ -104,7 +104,10 @@ function texto(arvore) {
   return arvore && typeof arvore === 'object' ? arvore.filhos.map(texto).join('') : String(arvore ?? '');
 }
 
-const contextoTela = { ...elementos, ...util, React, colors: {}, space: {}, radius: {}, shadow: {}, StyleSheet: { create: (estilos) => estilos } };
+const contextoTela = {
+  ...elementos, ...util, React, space: {}, radius: {}, shadow: {}, StyleSheet: { create: (estilos) => estilos },
+  useTema: (criarEstilos) => ({ colors: {}, estilos: criarEstilos({}) }),
+};
 
 test('readmissão preserva dados pessoais e exige um leito para um novo registro', async () => {
   const paciente = {

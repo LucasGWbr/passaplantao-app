@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { AppState, FlatList, Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { buscarAlertaPlantao } from '../services/alertasPlantao';
-import { colors, fontes, radius, space } from '../theme';
+import { useTema } from '../context/TemaContext';
+import { fontes, radius, space } from '../theme';
 
 const INTERVALO_CONSULTA = 60_000;
 const HORA_BRASILIA = new Intl.DateTimeFormat('pt-BR', {
@@ -10,6 +11,7 @@ const HORA_BRASILIA = new Intl.DateTimeFormat('pt-BR', {
 });
 
 export default function AlertaPlantao({ usuarioId }) {
+  const { estilos: s, movimentoReduzido } = useTema(criarEstilos);
   const [alerta, setAlerta] = useState(null);
   const [erro, setErro] = useState('');
   const [verificando, setVerificando] = useState(false);
@@ -117,7 +119,7 @@ export default function AlertaPlantao({ usuarioId }) {
   const resumo = quantidade === 1 ? '1 paciente sem passagem finalizada' : `${quantidade} pacientes sem passagem finalizada`;
 
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={fechar}>
+    <Modal visible transparent animationType={movimentoReduzido ? 'none' : 'fade'} onRequestClose={fechar}>
       <SafeAreaView style={s.fundoModal}>
         <View accessibilityViewIsModal style={s.modal}>
           <View style={s.cabecalho}>
@@ -150,8 +152,8 @@ export default function AlertaPlantao({ usuarioId }) {
   );
 }
 
-const s = StyleSheet.create({
-  fundoModal: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: space.lg, backgroundColor: 'rgba(11, 27, 51, 0.56)' },
+const criarEstilos = (colors) => StyleSheet.create({
+  fundoModal: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: space.lg, backgroundColor: '#211B2890' },
   modal: { width: '100%', maxWidth: 520, maxHeight: '100%', flexShrink: 1, backgroundColor: colors.surface, borderRadius: radius.lg, overflow: 'hidden' },
   cabecalho: { paddingHorizontal: space.lg, paddingTop: space.xl, paddingBottom: space.md, gap: space.xs },
   titulo: { fontFamily: fontes.bold, fontSize: 22, color: colors.text },
@@ -162,10 +164,10 @@ const s = StyleSheet.create({
   nome: { fontFamily: fontes.semibold, fontSize: 16, lineHeight: 22, color: colors.text },
   codigo: { fontFamily: fontes.regular, fontSize: 14, lineHeight: 20, color: colors.muted },
   meta: { fontFamily: fontes.regular, fontSize: 14, lineHeight: 20, color: colors.muted },
-  situacao: { fontFamily: fontes.semibold, fontSize: 14, lineHeight: 20, color: '#92400E' },
+  situacao: { fontFamily: fontes.semibold, fontSize: 14, lineHeight: 20, color: colors.warning },
   rodape: { padding: space.lg },
-  entendi: { alignSelf: 'flex-end', alignItems: 'center', justifyContent: 'center', minHeight: 48, paddingHorizontal: space.xl, paddingVertical: space.sm, borderRadius: radius.md, backgroundColor: colors.primary },
-  entendiTexto: { fontFamily: fontes.semibold, color: '#fff', fontSize: 15 },
+  entendi: { alignSelf: 'flex-end', alignItems: 'center', justifyContent: 'center', minHeight: 48, paddingHorizontal: space.xl, paddingVertical: space.sm, borderRadius: radius.md, backgroundColor: colors.action },
+  entendiTexto: { fontFamily: fontes.semibold, color: colors.onAction, fontSize: 15 },
   faixa: { backgroundColor: colors.surface, borderTopWidth: 1, borderColor: colors.border },
   aviso: { paddingHorizontal: space.lg, paddingVertical: space.xs, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm },
   erro: { flexGrow: 1, flexShrink: 1, fontFamily: fontes.regular, fontSize: 14, lineHeight: 20, color: colors.text },

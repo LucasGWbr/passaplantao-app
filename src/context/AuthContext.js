@@ -54,11 +54,22 @@ export function AuthProvider({ children }) {
   }
 
   async function signOut() {
-    await supabase.auth.signOut();
+    const { error } = await supabase.auth.signOut();
+    if (error) throw error;
+  }
+
+  async function atualizarMeuPerfil({ nome, telefone }) {
+    const authId = session?.user?.id;
+    const { data, error } = await supabase.rpc('pp_atualizar_meu_perfil', {
+      p_nome: nome,
+      p_telefone: telefone,
+    });
+    if (error) throw error;
+    setProfissional((atual) => atual?.auth_id === authId ? { ...atual, nome: data } : atual);
   }
 
   return (
-    <AuthContext.Provider value={{ session, profissional, loading, signIn, signOut }}>
+    <AuthContext.Provider value={{ session, profissional, loading, signIn, signOut, atualizarMeuPerfil }}>
       {children}
     </AuthContext.Provider>
   );

@@ -1,9 +1,11 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { estadoVisual, radius, space } from '../theme.js';
+import { useTema } from '../context/TemaContext';
 
 export default function EstadoBadge({ estado, small }) {
-  const v = estadoVisual(estado);
+  const { colors } = useTema();
+  const v = estadoVisual(estado, colors);
   return (
     <View style={[s.badge, { backgroundColor: v.fundo }, small && s.small]}>
       <View style={[s.dot, { backgroundColor: v.cor }]} />

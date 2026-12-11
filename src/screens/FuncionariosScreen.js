@@ -6,11 +6,13 @@ import { useFocusEffect } from '@react-navigation/native';
 import { funcionariosApi, administracaoApi } from '../services/api';
 import { podeAdministrar } from '../utils/permissoes';
 import { useAuth } from '../context/AuthContext';
-import { colors, radius, shadow, space } from '../theme.js';
+import { useTema } from '../context/TemaContext';
+import { radius, shadow, space } from '../theme.js';
 
 const vazio = { id: null, nome: '', email: '', matricula: '', funcao: '', nivel_acesso: 'assistencial', senha: '', setorIds: [] };
 
 export default function FuncionariosScreen() {
+  const { colors, estilos: s } = useTema(criarEstilos);
   const { profissional } = useAuth();
   const podeGerenciar = podeAdministrar(profissional);
   const [funcionarios, setFuncionarios] = useState([]);
@@ -127,7 +129,7 @@ export default function FuncionariosScreen() {
         })}
       </View>
       <TouchableOpacity style={[s.primaryButton, s.formButton, (carregando || errosCadastro.length > 0 || !setores.length || !funcoes.length) && { opacity: 0.5 }]} disabled={salvando || carregando || errosCadastro.length > 0 || !setores.length || !funcoes.length} onPress={salvar}>
-        {salvando ? <ActivityIndicator color="#fff" /> : <Text style={s.primaryText}>Salvar</Text>}
+        {salvando ? <ActivityIndicator color={colors.onAction} /> : <Text style={s.primaryText}>Salvar</Text>}
       </TouchableOpacity>
       <TouchableOpacity style={s.cancelButton} onPress={() => setEditando(false)}><Text style={s.cancelText}>Cancelar</Text></TouchableOpacity>
     </FormScrollView>
@@ -166,22 +168,22 @@ export default function FuncionariosScreen() {
   );
 }
 
-const s = StyleSheet.create({
+const criarEstilos = (colors) => StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
   list: { padding: space.lg, paddingBottom: space.xl },
   form: { padding: space.lg, paddingBottom: space.xl, gap: space.sm, width: '100%', maxWidth: 720, alignSelf: 'center' },
   title: { color: colors.text, fontSize: 22, fontWeight: '800', marginBottom: space.sm },
   label: { color: colors.muted, fontSize: 12, fontWeight: '700', textTransform: 'uppercase', marginTop: space.sm },
-  input: { borderWidth: 1, borderColor: colors.muted, backgroundColor: colors.surface, borderRadius: radius.sm, padding: space.md, color: colors.text, fontSize: 16 },
+  input: { borderWidth: 1, borderColor: colors.inputBorder, backgroundColor: colors.surface, borderRadius: radius.sm, padding: space.md, color: colors.text, fontSize: 16 },
   helper: { color: colors.muted, fontSize: 12 },
   sectors: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginVertical: space.sm },
   sectorChip: { maxWidth: '100%', minHeight: 48, justifyContent: 'center', borderWidth: 1, borderColor: colors.border, borderRadius: radius.pill, paddingVertical: 8, paddingHorizontal: space.md },
-  sectorSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
+  sectorSelected: { backgroundColor: colors.action, borderColor: colors.primary },
   sectorText: { color: colors.text, fontSize: 13, fontWeight: '600' },
-  sectorTextSelected: { color: '#fff' },
-  primaryButton: { backgroundColor: colors.primary, borderRadius: radius.md, padding: space.lg, alignItems: 'center', margin: space.lg },
+  sectorTextSelected: { color: colors.onAction },
+  primaryButton: { backgroundColor: colors.action, borderRadius: radius.md, padding: space.lg, alignItems: 'center', margin: space.lg },
   formButton: { marginHorizontal: 0 },
-  primaryText: { color: '#fff', fontWeight: '800', textAlign: 'center' },
+  primaryText: { color: colors.onAction, fontWeight: '800', textAlign: 'center' },
   cancelButton: { alignItems: 'center', padding: space.md },
   cancelText: { color: colors.primary, fontWeight: '700' },
   card: { flexWrap: 'wrap', flexDirection: 'row', alignItems: 'center', gap: space.md, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, padding: space.lg, marginBottom: space.md, ...shadow },

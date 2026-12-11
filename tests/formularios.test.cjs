@@ -116,25 +116,34 @@ const React = { Fragment: 'Fragment', createElement: (tipo, props, ...filhos) =>
 const componentes = Object.fromEntries(['View', 'Text', 'TextInput', 'ScrollView', 'FormScrollView', 'KeyboardAvoidingView', 'ActivityIndicator', 'TouchableOpacity', 'Pressable', 'EstadoBadge'].map((tipo) => [tipo, tipo]));
 const niveis = modulo('src/utils/formatters.js', 'NIVEIS_DEPENDENCIA');
 const internacao = modulo('src/utils/internacao.js', '{ AVISO_MIGRACAO_INTERNACAO, CODIGO_INTERNACAO_INDISPONIVEL, codigoInternacao }');
-const tema = modulo('src/theme.js', '{ colors, space, radius, shadow, estadoVisual }');
+const tema = modulo('src/theme.js', '{ temas, space, radius, shadow, estadoVisual }');
+const temaPara = (nome) => (criarEstilos) => {
+  const colors = tema.temas[nome];
+  return { colors, estilos: criarEstilos(colors) };
+};
+const useTema = temaPara('branco');
 const paciente = { id: 'internacao', identificacao: 'Paciente fictício', codigo_internacao: 'INT-12', nivel_dependencia: 'Cuidados Mínimos' };
 
 function texto(arvore) {
   if (Array.isArray(arvore)) return arvore.map(texto).join('');
   if (arvore && typeof arvore === 'object') return texto(arvore.filhos);
-  return typeof arvore === 'string' ? arvore : '';
+  return typeof arvore === 'string' || typeof arvore === 'number' ? String(arvore) : '';
+}
+
+function elemento(arvore, combina) {
+  if (!arvore || typeof arvore !== 'object') return null;
+  if (combina(arvore)) return arvore;
+  return (Array.isArray(arvore) ? arvore : arvore.filhos).map((filho) => elemento(filho, combina)).find(Boolean) ?? null;
 }
 
 function botao(arvore, rotulo) {
-  if (!arvore || typeof arvore !== 'object') return null;
-  if (arvore.tipo === 'TouchableOpacity' && texto(arvore) === rotulo) return arvore;
-  return (Array.isArray(arvore) ? arvore : arvore.filhos).map((filho) => botao(filho, rotulo)).find(Boolean) ?? null;
+  return elemento(arvore, (no) => no.tipo === 'TouchableOpacity' && texto(no) === rotulo);
 }
 
 const SALVAR = 'Salvar rascunho e continuar depois';
 const concluirConsultas = () => new Promise((resolve) => setImmediate(resolve));
 
-function montarTela({ consultar, passagem }) {
+function montarTela({ consultar, passagem, nomeTema = 'branco' }) {
   const slots = [];
   const fila = [];
   const acoes = [];
@@ -148,8 +157,9 @@ function montarTela({ consultar, passagem }) {
     });
   };
   const Tela = modulo('src/screens/NovaPassagemScreen.js', 'NovaPassagemScreen', {
-    React, ...componentes, ...tema, ...internacao, ...rotulos, Platform: { OS: 'ios' },
+    React, ...componentes, ...tema, ...internacao, ...rotulos, useTema: temaPara(nomeTema), Platform: { OS: 'ios' },
     StyleSheet: { create: (estilos) => estilos }, Alert: { alert: (...args) => acoes.push(['erro', ...args]) },
+    BackHandler: { addEventListener: () => ({ remove() {} }) }, HeaderBackButton: 'HeaderBackButton',
     ESTADOS_GERAIS: ['Estável', 'Atenção', 'Crítico'], NIVEIS_DEPENDENCIA: niveis, normalizarFuncaoFormulario: normalizar,
     useAuth: () => ({ session: { user: { id: 'auth' } }, profissional: { funcao: 'Administrador', nivel_acesso: 'admin' } }),
     getPerfilFormularioAtual: consultar, getMeuProfissionalId: async () => 'profissional', checklistApi: { listByPassagem: async () => [] },
@@ -167,9 +177,10 @@ function montarTela({ consultar, passagem }) {
     },
     useEffect: agendar, useFocusEffect: (fn) => agendar(fn, [fn]),
   }, true);
+  const navigation = { goBack() {}, setOptions() {}, replace: (...args) => acoes.push(['nova', ...args]) };
   return { acoes, render() {
     cursor = 0;
-    const arvore = Tela({ route: { params: { paciente, passagem } }, navigation: { goBack() {}, replace: (...args) => acoes.push(['nova', ...args]) } });
+    const arvore = Tela({ route: { params: { paciente, passagem } }, navigation });
     fila.splice(0).forEach((fn) => fn());
     return arvore;
   } };
@@ -194,12 +205,53 @@ test('aguarda a função do servidor, oferece nova tentativa e libera os dois su
   assert.doesNotMatch(texto(clinica), /Estado geral|Nível de dependência/);
   botao(clinica, 'Obstetrícia').props.onPress();
   const obstetrica = tela.render();
-  assert.match(texto(obstetrica), /Avaliação materna.*Cuidados para o próximo plantão/);
+  assert.match(texto(obstetrica), /Etapa 1 de 3.*Avaliação materna/);
+  assert.doesNotMatch(texto(obstetrica), /Cuidados para o próximo plantão/);
   assert.doesNotMatch(texto(obstetrica), /Estado geral|Nível de dependência/);
   await botao(obstetrica, SALVAR).props.onPress();
   assert.equal(tela.acoes[0][1].estado_geral, null);
   assert.equal(tela.acoes[0][1].perfil_formulario, 'tecnico');
   assert.equal(tela.acoes[0][1].tipo_ficha, 'obstetrica');
+});
+
+test('preserva campos e cuidados ao voltar entre etapas e só finaliza após revisar e confirmar', async () => {
+  const tela = montarTela({ consultar: async () => 'enfermeiro' });
+  const campo = (arvore, rotulo) => elemento(arvore, (no) => no.tipo === 'TextInput' && no.props.accessibilityLabel === rotulo);
+  const finalizar = 'Finalizar passagem definitivamente';
+  tela.render();
+  await concluirConsultas();
+
+  const avaliacao = tela.render();
+  assert.match(texto(avaliacao), /Etapa 1 de 3/);
+  assert.equal(botao(avaliacao, finalizar), null);
+  campo(avaliacao, 'PA').props.onChangeText('120/80');
+  botao(tela.render(), 'Continuar para registro e cuidados').props.onPress();
+
+  const registro = tela.render();
+  assert.match(texto(registro), /Etapa 2 de 3/);
+  assert.equal(botao(registro, finalizar), null);
+  campo(registro, 'Registro do turno').props.onChangeText('Registro revisado.');
+  botao(registro, '+ Adicionar cuidado ou pendência').props.onPress();
+  campo(tela.render(), 'Cuidado ou pendência 1').props.onChangeText('Conferir curativo.');
+  botao(tela.render(), 'Crítico').props.onPress();
+  botao(tela.render(), 'Voltar uma etapa').props.onPress();
+  assert.equal(campo(tela.render(), 'PA').props.value, '120/80');
+  botao(tela.render(), 'Continuar para registro e cuidados').props.onPress();
+  assert.equal(campo(tela.render(), 'Registro do turno').props.value, 'Registro revisado.');
+  assert.equal(campo(tela.render(), 'Cuidado ou pendência 1').props.value, 'Conferir curativo.');
+  botao(tela.render(), 'Revisar passagem').props.onPress();
+
+  const revisao = tela.render();
+  assert.match(texto(revisao), /Etapa 3 de 3.*PA · 120\/80.*Registro revisado\..*Conferir curativo\.Crítico/);
+  botao(revisao, finalizar).props.onPress();
+  const [[, titulo, , opcoes]] = tela.acoes;
+  assert.equal(titulo, 'Finalizar passagem?');
+  await opcoes[1].onPress();
+  const [, dados] = tela.acoes[1];
+  assert.equal(dados.rascunho, false);
+  assert.equal(dados.ficha.pa, '120/80');
+  assert.equal(dados.observacao, 'Registro revisado.');
+  assert.equal(dados.itensChecklist[0].prioridade, 'critico');
 });
 
 test('conserva a classificação própria do rascunho legado do enfermeiro e bloqueia alteração de perfil já definido', async () => {
@@ -215,7 +267,9 @@ test('conserva a classificação própria do rascunho legado do enfermeiro e blo
   assert.equal(dados.ficha.nivel_dependencia, 'Cuidados Intermediários');
   assert.equal(dados.ficha.dor, 'Sim');
   assert.equal(dados.atualizarDependencia, false);
-  botao(tela.render(), 'Intermediários').props.onPress();
+  const intermediarios = botao(tela.render(), '✓ Intermediários');
+  assert.equal(intermediarios.props.accessibilityState.checked, true);
+  intermediarios.props.onPress();
   await botao(tela.render(), SALVAR).props.onPress();
   assert.equal(tela.acoes[1][2].atualizarDependencia, true);
 
@@ -237,11 +291,11 @@ test('histórico e PDF exibem perfil e subtipo e preservam os dados legados', ()
     { ...comum, id: 'b', perfil_formulario: 'tecnico', tipo_ficha: 'obstetrica', estado_geral: null, ficha: { dor: 'Sim' } },
   ];
   const Cartao = modulo('src/components/PassagemCard.js', 'PassagemCard', {
-    ...componentes, ...tema, ...rotulos, React, formatData: () => '', STATUS_PENDENCIA: {}, StyleSheet: { create: (estilos) => estilos },
+    ...componentes, ...tema, ...rotulos, useTema, React, formatData: () => '', STATUS_PENDENCIA: {}, StyleSheet: { create: (estilos) => estilos },
   }, true);
   assert.match(texto(Cartao({ item: passagens[0] })), /Formulário legado · Clínica \/ cirúrgica.*Alta Dependência/);
   assert.match(texto(Cartao({ item: passagens[1] })), /Formulário do técnico de enfermagem · Obstetrícia/);
-  assert.equal(tema.estadoVisual(null).rotulo, 'Sem avaliação');
+  assert.equal(tema.estadoVisual(null, tema.temas.branco).rotulo, 'Sem avaliação');
 
   const montarRelatorio = modulo('src/utils/relatorioHtml.js', 'montarRelatorioHtml', rotulos);
   const html = montarRelatorio({ paciente, passagens, itensChecklist: [], pendencias: [], confirmacoes: [], profissionais: [], geradoPor: { nome: 'Profissional fictício' }, geradoEm: '2026-12-01T20:00:00Z' });
@@ -249,4 +303,56 @@ test('histórico e PDF exibem perfil e subtipo e preservam os dados legados', ()
   assert.match(html, /Formulário do técnico de enfermagem · Obstetrícia/);
   assert.match(html, /<dt>Nível de dependência<\/dt><dd>Alta Dependência<\/dd>/);
   assert.match(html, /<dt>Estado geral<\/dt><dd>Atenção<\/dd>/);
+});
+
+function cabecalho(arvore, rotulo, pai) {
+  if (Array.isArray(arvore)) return arvore.map((filho) => cabecalho(filho, rotulo, pai)).find(Boolean);
+  if (!arvore || typeof arvore !== 'object') return;
+  if (arvore.props.accessibilityRole === 'header' && texto(arvore) === rotulo) {
+    return { cor: arvore.props.style.color, fundo: pai.props.style.backgroundColor };
+  }
+  return cabecalho(arvore.filhos, rotulo, arvore);
+}
+
+function contraste(cor, fundo) {
+  const luminancia = (hex) => hex.slice(1).match(/../g).reduce((total, par, i) => {
+    const canal = parseInt(par, 16) / 255;
+    const linear = canal <= 0.04045 ? canal / 12.92 : ((canal + 0.055) / 1.055) ** 2.4;
+    return total + linear * [0.2126, 0.7152, 0.0722][i];
+  }, 0);
+  const valores = [luminancia(cor), luminancia(fundo)];
+  return (Math.max(...valores) + 0.05) / (Math.min(...valores) + 0.05);
+}
+
+test('Estado geral e o aviso de cuidado usam as cores da referência com contraste em ambos os temas', async () => {
+  for (const [nomeTema, estadoEsperado, avisoEsperado] of [
+    ['branco', { cor: '#302139', fundo: '#FFFFFF' }, { cor: '#8B3D18', fundo: '#FFF0E5' }],
+    ['escuro', { cor: '#F4EDF8', fundo: '#302738' }, { cor: '#FFC9A8', fundo: '#4B3027' }],
+  ]) {
+    const tela = montarTela({ consultar: async () => 'enfermeiro', nomeTema });
+    tela.render();
+    await concluirConsultas();
+    const estado = cabecalho(tela.render(), 'Estado geral');
+    assert.deepEqual(estado, estadoEsperado);
+    assert.ok(contraste(estado.cor, estado.fundo) >= 4.5);
+
+    const { PassagemCard, AvisoCuidado } = modulo('src/components/PassagemCard.js', '{ PassagemCard, AvisoCuidado }', {
+      ...componentes, ...tema, ...rotulos, useTema: temaPara(nomeTema), React, formatData: () => '',
+      STATUS_PENDENCIA: {}, StyleSheet: { create: (estilos) => estilos },
+    }, true);
+    const tituloAviso = 'O cuidado precisa de você.';
+    const pendencia = { id: 'cuidado', prioridade: 'critico', registrado_por: 'outro' };
+    const aviso = cabecalho(AvisoCuidado({ cuidados: [pendencia] }), tituloAviso);
+    assert.deepEqual(aviso, avisoEsperado);
+    assert.ok(contraste(aviso.cor, aviso.fundo) >= 4.5);
+    assert.equal(AvisoCuidado({ cuidados: [{ ...pendencia, confirmado: true }] }), null);
+    assert.equal(AvisoCuidado({ cuidados: [{ ...pendencia, cancelado_em: '2026-12-10' }] }), null);
+    const incluiAviso = (arvore) => {
+      if (Array.isArray(arvore)) return arvore.some(incluiAviso);
+      return !!arvore && typeof arvore === 'object' && (arvore.tipo === AvisoCuidado || incluiAviso(arvore.filhos));
+    };
+    assert.equal(incluiAviso(PassagemCard({ item: {}, cuidados: [pendencia] })), true);
+    assert.equal(incluiAviso(PassagemCard({ item: { rascunho: true }, cuidados: [pendencia] })), false);
+    assert.equal(incluiAviso(PassagemCard({ item: {}, cuidados: [pendencia], mostrarAviso: false })), false);
+  }
 });

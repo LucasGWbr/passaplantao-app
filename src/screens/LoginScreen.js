@@ -8,10 +8,13 @@ import {
   ActivityIndicator,
 } from "react-native";
 import FormScrollView from '../components/FormScrollView';
+import Marca from '../components/Marca';
 import { useAuth } from "../context/AuthContext";
-import { cores, fontes } from "../theme.js";
+import { useTema } from '../context/TemaContext';
+import { fontes, radius } from "../theme.js";
 
 export default function LoginScreen() {
+  const { tema, colors, estilos: styles } = useTema(criarEstilos);
   const { signIn } = useAuth();
   const [email, setEmail] = useState("");
   const [senha, setSenha] = useState("");
@@ -36,12 +39,9 @@ export default function LoginScreen() {
   return (
     <FormScrollView style={styles.container} edges={['top', 'left', 'right']} contentContainerStyle={styles.scrollContent}>
       <View style={styles.logo}>
-        <View style={styles.logoCirculo}>
-          <Text style={styles.logoIniciais}>PP</Text>
-        </View>
+        <Marca />
       </View>
 
-      <Text style={styles.titulo}>PassaPlantão</Text>
       <Text style={styles.slogan}>Comunicação que cuida.</Text>
 
       <View style={styles.card}>
@@ -49,9 +49,10 @@ export default function LoginScreen() {
         <TextInput
           style={styles.input}
           placeholder="nome@hospital.com"
-          placeholderTextColor={cores.placeholder}
+          placeholderTextColor={colors.placeholder}
           autoCapitalize="none"
           keyboardType="email-address"
+          keyboardAppearance={tema === 'escuro' ? 'dark' : 'light'}
           value={email}
           onChangeText={setEmail}
           autoCorrect={false}
@@ -67,8 +68,9 @@ export default function LoginScreen() {
           ref={senhaInput}
           style={styles.input}
           placeholder="Sua senha"
-          placeholderTextColor={cores.placeholder}
+          placeholderTextColor={colors.placeholder}
           secureTextEntry
+          keyboardAppearance={tema === 'escuro' ? 'dark' : 'light'}
           value={senha}
           onChangeText={setSenha}
           autoCapitalize="none"
@@ -81,9 +83,9 @@ export default function LoginScreen() {
 
         {erro && <Text style={styles.erro}>{erro}</Text>}
 
-        <TouchableOpacity style={styles.botao} onPress={handleLogin} disabled={carregando}>
+        <TouchableOpacity accessibilityRole="button" accessibilityState={{ disabled: carregando, busy: carregando }} style={styles.botao} onPress={handleLogin} disabled={carregando}>
           {carregando ? (
-            <ActivityIndicator color="#FFFFFF" />
+            <ActivityIndicator color={colors.onAction} />
           ) : (
             <Text style={styles.botaoTexto}>Entrar</Text>
           )}
@@ -93,10 +95,10 @@ export default function LoginScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const criarEstilos = (colors) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: cores.fundo,
+    backgroundColor: colors.bg,
   },
   scrollContent: {
     flexGrow: 1,
@@ -107,50 +109,34 @@ const styles = StyleSheet.create({
     maxWidth: 480,
     alignSelf: 'center',
   },
-  logo: { alignItems: "center", marginBottom: 20 },
-  logoCirculo: {
-    width: 64,
-    height: 64,
-    borderRadius: 18,
-    backgroundColor: cores.azul,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  logoIniciais: { color: "#FFFFFF", fontFamily: fontes.bold, fontSize: 20 },
-  titulo: {
-    fontSize: 26,
-    fontFamily: fontes.bold,
-    color: cores.azul,
-    textAlign: "center",
-  },
+  logo: { alignItems: "center", marginBottom: 10 },
   slogan: {
     fontSize: 14,
     fontFamily: fontes.regular,
-    fontStyle: "italic",
-    color: cores.textoSecundario,
+    color: colors.muted,
     textAlign: "center",
     marginBottom: 32,
   },
   card: {
-    backgroundColor: cores.card,
-    borderRadius: 16,
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
     borderWidth: 1,
-    borderColor: cores.borda,
+    borderColor: colors.border,
     padding: 20,
   },
   label: {
     fontSize: 13,
     fontFamily: fontes.medium,
-    color: cores.texto,
+    color: colors.text,
     marginBottom: 6,
     marginTop: 4,
   },
   input: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.input,
     borderWidth: 1,
-    borderColor: cores.textoSecundario,
-    color: cores.texto,
-    borderRadius: 10,
+    borderColor: colors.inputBorder,
+    color: colors.text,
+    borderRadius: radius.sm,
     paddingHorizontal: 14,
     paddingVertical: 12,
     fontSize: 15,
@@ -158,22 +144,22 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   erro: {
-    color: cores.critico,
+    color: colors.danger,
     fontSize: 13,
     fontFamily: fontes.medium,
     marginBottom: 10,
   },
   botao: {
-    backgroundColor: cores.azul,
-    borderRadius: 11,
-    minHeight: 48,
+    backgroundColor: colors.action,
+    borderRadius: radius.md,
+    minHeight: 52,
     padding: 12,
     alignItems: "center",
     justifyContent: "center",
     marginTop: 6,
   },
   botaoTexto: {
-    color: "#FFFFFF",
+    color: colors.onAction,
     fontFamily: fontes.semibold,
     fontSize: 15,
     textAlign: 'center',

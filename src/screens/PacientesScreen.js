@@ -5,10 +5,14 @@ import { useHeaderHeight } from '@react-navigation/elements';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { pacientesApi } from '../services/api';
 import EstadoBadge from '../components/EstadoBadge';
-import { colors, space, radius, shadow, estadoVisual, formatData } from '../theme.js';
+import AvatarPerfil from '../components/AvatarPerfil';
+import Marca from '../components/Marca';
+import { useTema } from '../context/TemaContext';
+import { fontes, marca, space, radius, shadow, estadoVisual, formatData } from '../theme.js';
 import { AVISO_MIGRACAO_INTERNACAO, CODIGO_INTERNACAO_INDISPONIVEL, codigoInternacao, filtrarInternacoes } from '../utils/internacao';
 
 export default function PacientesScreen({ route, navigation }) {
+  const { colors, estilos: s } = useTema(criarEstilos);
   const { setor } = route.params; // { id, nome }
   const insets = useSafeAreaInsets();
   const headerHeight = useHeaderHeight();
@@ -35,13 +39,13 @@ export default function PacientesScreen({ route, navigation }) {
   const resumo = useMemo(() => {
     const m = new Map();
     pacientes.forEach((p) => {
-      const v = estadoVisual(p.avaliacao?.estado_geral);
+      const v = estadoVisual(p.avaliacao?.estado_geral, colors);
       const cur = m.get(v.cor) ?? { ...v, n: 0 };
       cur.n += 1;
       m.set(v.cor, cur);
     });
     return [...m.values()];
-  }, [pacientes]);
+  }, [pacientes, colors]);
 
   const encerrarAtendimento = (p, motivo) =>
     Alert.alert(motivo === 'óbito' ? 'Registrar óbito' : 'Dar alta', `Confirmar ${motivo} na internação ${codigoInternacao(p) ?? 'selecionada'} de ${p.identificacao}?`, [
@@ -90,15 +94,25 @@ export default function PacientesScreen({ route, navigation }) {
         data={listaFinal}
         keyExtractor={(i) => i.id}
         contentContainerStyle={[s.list, { paddingBottom: insets.bottom + alturaBotao + space.lg * 3 }]}
-        refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />}
+        refreshControl={<RefreshControl refreshing={loading} onRefresh={load} tintColor={colors.primary} colors={[colors.primary]} progressBackgroundColor={colors.surface} />}
         ListHeaderComponent={(
           <View>
+            <View style={s.topo}>
+              <AvatarPerfil onPress={() => navigation.navigate('Perfil')} />
+              <Marca />
+            </View>
+            <View style={s.setor}>
+              <View pointerEvents="none" style={s.anel} />
+              <Text style={s.setorRotulo}>Setor</Text>
+              <Text accessibilityRole="header" style={s.setorNome}>{setor.nome}</Text>
+            </View>
+            <Text accessibilityRole="header" style={s.secao}>Pacientes</Text>
             <TextInput
               style={s.search}
               value={busca}
               onChangeText={setBusca}
               placeholder="Buscar por ID, nome ou leito"
-              placeholderTextColor={colors.muted}
+              placeholderTextColor={colors.placeholder}
               accessibilityLabel="Buscar internações por ID, nome ou leito"
               returnKeyType="search"
               onSubmitEditing={Keyboard.dismiss}
@@ -119,24 +133,28 @@ export default function PacientesScreen({ route, navigation }) {
         )}
         ListEmptyComponent={!loading && <Text style={s.empty}>{somentePendentes ? 'Nenhuma internação com checklist pendente.' : busca ? 'Nenhuma internação encontrada.' : 'Nenhuma internação neste filtro.'}</Text>}
         renderItem={({ item }) => {
-          const v = estadoVisual(item.avaliacao?.estado_geral);
+          const v = estadoVisual(item.avaliacao?.estado_geral, colors);
           const avaliacaoAnterior = item.avaliacao && String(item.avaliacao.passagem_id) !== String(item.ultima?.id);
           return (
             <Pressable
               style={({ pressed }) => [s.card, { borderLeftColor: v.cor }, pressed && { opacity: 0.85 }]}
               onPress={() => navigation.navigate('PacienteDetalhes', { paciente: item })}
             >
-              <View style={s.cardTop}>
-                <View>
+              <View style={s.identificacao}>
+                <View style={s.dadosPaciente}>
                   <Text accessibilityRole="header" style={s.paciente}>{item.identificacao}</Text>
                   <Text style={s.codigo}>{codigoInternacao(item) ?? CODIGO_INTERNACAO_INDISPONIVEL}</Text>
-                  {!!item.leito && <Text style={s.leito}>Leito {item.leito}</Text>}
-                  {!!item.checklistPendente?.total && <Text style={[s.pendingBadge, item.checklistPendente.criticos > 0 && s.criticalPending]}>
+                </View>
+                {!!item.leito && <Text style={s.leito}>Leito {item.leito}</Text>}
+              </View>
+              <View style={s.status}>
+                <EstadoBadge estado={item.avaliacao?.estado_geral} />
+                {!!item.checklistPendente?.total && (
+                  <Text style={s.pendingBadge}>
                     {item.checklistPendente.total} {item.checklistPendente.total === 1 ? 'item pendente' : 'itens pendentes'}
                     {item.checklistPendente.criticos > 0 ? ` · ${item.checklistPendente.criticos} crítico${item.checklistPendente.criticos === 1 ? '' : 's'}` : ''}
-                  </Text>}
-                </View>
-                <EstadoBadge estado={item.avaliacao?.estado_geral} />
+                  </Text>
+                )}
               </View>
 
               <View style={s.cardBottom}>
@@ -176,35 +194,42 @@ export default function PacientesScreen({ route, navigation }) {
   );
 }
 
-const s = StyleSheet.create({
+const criarEstilos = (colors) => StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
   list: { padding: space.lg, width: '100%', maxWidth: 720, alignSelf: 'center' },
+  topo: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.md, marginBottom: space.lg },
+  setor: { padding: 20, borderRadius: 23, marginBottom: space.xl, backgroundColor: marca.ameixa, gap: 6, overflow: 'hidden' },
+  anel: { position: 'absolute', right: -22, top: -36, width: 132, height: 132, borderRadius: 66, borderWidth: 1, borderColor: '#DDF58C35' },
+  setorRotulo: { color: marca.lavanda, fontFamily: fontes.semibold, fontSize: 12, letterSpacing: 1.3, textTransform: 'uppercase' },
+  setorNome: { color: marca.sobreAmeixa, fontFamily: fontes.bold, fontSize: 23, letterSpacing: -0.6 },
+  secao: { color: colors.text, fontFamily: fontes.bold, fontSize: 21, letterSpacing: -0.5, marginBottom: space.md },
   resumoRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginBottom: space.lg },
-  search: { minHeight: 48, fontSize: 16, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.muted, borderRadius: radius.md, paddingHorizontal: space.md, paddingVertical: 12, marginBottom: space.md, color: colors.text },
-  avisoCodigo: { color: '#991B1B', marginBottom: space.md, lineHeight: 20 },
+  search: { minHeight: 48, fontFamily: fontes.regular, fontSize: 16, backgroundColor: colors.input, borderWidth: 1, borderColor: colors.inputBorder, borderRadius: radius.md, paddingHorizontal: space.md, paddingVertical: 12, marginBottom: space.md, color: colors.text },
+  avisoCodigo: { color: colors.danger, marginBottom: space.md, lineHeight: 20 },
   filters: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginBottom: space.lg },
   filterChip: { maxWidth: '100%', minHeight: 48, justifyContent: 'center', borderRadius: radius.pill, borderWidth: 1, borderColor: colors.border, paddingHorizontal: space.md, paddingVertical: 8 },
-  filterChipSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
-  filterText: { color: colors.text, fontWeight: '600', fontSize: 13 },
-  filterTextSelected: { color: '#fff' },
+  filterChipSelected: { backgroundColor: colors.soft, borderColor: colors.primary },
+  filterText: { color: colors.muted, fontFamily: fontes.semibold, fontSize: 13 },
+  filterTextSelected: { color: colors.text },
   resumoChip: { maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: space.md, paddingVertical: 6, borderRadius: radius.pill },
   resumoTxt: { flexShrink: 1, fontSize: 12, fontWeight: '700' },
   dot: { width: 8, height: 8, borderRadius: 4 },
-  card: { backgroundColor: colors.surface, borderRadius: radius.md, padding: space.lg, marginBottom: space.md, borderLeftWidth: 6, borderWidth: 1, borderColor: colors.border, gap: space.md, ...shadow },
-  cardTop: { gap: space.md },
+  card: { backgroundColor: colors.surface, borderRadius: radius.lg, padding: 17, marginBottom: space.md, borderLeftWidth: 3, borderWidth: 1, borderColor: colors.border, gap: space.md, ...shadow },
   codigo: { fontSize: 14, color: colors.muted, marginTop: 4 },
-  paciente: { fontSize: 18, fontWeight: '700', color: colors.text },
-  leito: { color: colors.muted, marginTop: 2 },
-  pendingBadge: { color: '#B45309', fontWeight: '700', fontSize: 12, marginTop: 5 },
-  criticalPending: { color: colors.danger },
+  identificacao: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: space.sm },
+  dadosPaciente: { flexGrow: 1, flexShrink: 1, flexBasis: '55%' },
+  paciente: { fontSize: 18, fontFamily: fontes.bold, letterSpacing: -0.5, color: colors.text },
+  leito: { flexShrink: 1, backgroundColor: colors.bed, color: colors.muted, fontSize: 13, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 7, overflow: 'hidden' },
+  status: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, alignItems: 'center' },
+  pendingBadge: { color: colors.warning, backgroundColor: colors.warningBg, borderRadius: 8, overflow: 'hidden', paddingHorizontal: 8, paddingVertical: 5, fontFamily: fontes.semibold, fontSize: 13 },
   cardBottom: { gap: space.sm },
-  data: { color: colors.muted, fontSize: 12 },
+  data: { color: colors.muted, fontSize: 13 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md },
   cardAction: { minHeight: 48, justifyContent: 'center', maxWidth: '100%' },
   edit: { color: colors.primary, fontWeight: '600', fontSize: 13 },
   del: { color: colors.danger, fontWeight: '600', fontSize: 13 },
   discharge: { color: colors.muted, fontWeight: '600', fontSize: 13 },
   empty: { textAlign: 'center', marginTop: 48, color: colors.muted },
-  fab: { position: 'absolute', right: space.lg, maxWidth: '90%', backgroundColor: colors.primary, paddingHorizontal: space.xl, paddingVertical: 14, borderRadius: radius.pill, ...shadow, shadowOpacity: 0.25 },
-  fabText: { color: '#fff', fontWeight: '700', fontSize: 15, textAlign: 'center' },
+  fab: { position: 'absolute', right: space.lg, maxWidth: '90%', backgroundColor: colors.action, paddingHorizontal: space.xl, paddingVertical: 14, borderRadius: radius.pill, ...shadow, shadowOpacity: 0.25 },
+  fabText: { color: colors.onAction, fontWeight: '700', fontSize: 15, textAlign: 'center' },
 });

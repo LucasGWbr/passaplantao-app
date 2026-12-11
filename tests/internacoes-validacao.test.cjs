@@ -31,8 +31,10 @@ function strings(tree) {
 
 test('lista abre a chave interna correta em reinternações homônimas e apresenta nome antes de código e leito', async () => {
   const util = load('src/utils/internacao.js', '{ codigoInternacao, filtrarInternacoes, CODIGO_INTERNACAO_INDISPONIVEL, AVISO_MIGRACAO_INTERNACAO }');
+  const { temas, fontes, marca, space, radius, shadow } = load('src/theme.js', '{ temas, fontes, marca, space, radius, shadow }');
+  let colors = temas.branco;
   const hooks = [];
-  const scopes = ['View','Text','TextInput','FlatList','KeyboardAvoidingView','TouchableOpacity','Pressable','RefreshControl','EstadoBadge'];
+  const scopes = ['View','Text','TextInput','FlatList','KeyboardAvoidingView','TouchableOpacity','Pressable','RefreshControl','EstadoBadge','Marca','AvatarPerfil'];
   const calls = [];
   let cursor = 0;
   let focus;
@@ -41,7 +43,8 @@ test('lista abre a chave interna correta em reinternações homônimas e apresen
     ...Object.fromEntries(scopes.map((name) => [name, name])),
     React: { createElement: (type, props, ...children) => ({ type, props: props ?? {}, children }) },
     StyleSheet: { create: (styles) => styles },
-    colors: {}, space: {}, radius: {}, shadow: {},
+    useTema: (criarEstilos) => ({ colors, estilos: criarEstilos(colors) }),
+    fontes, marca, space, radius, shadow,
     estadoVisual: () => ({ cor: 'cor' }), formatData: () => 'data de teste',
     useSafeAreaInsets: () => ({ bottom: 0 }),
     useHeaderHeight: () => 88,
@@ -78,6 +81,14 @@ test('lista abre a chave interna correta em reinternações homônimas e apresen
   assert.deepEqual(view.data, [records[0]]);
   let line = view.renderItem({ item: records[0] });
   assert.match(strings(line), /^Dado sintéticoINT-256Leito A-02/);
+  for (colors of [temas.branco, temas.escuro]) {
+    const textos = elements(render().renderItem({ item: records[0] }), 'Text');
+    const [nome, codigo, leito] = textos;
+    assert.equal(nome.props.accessibilityRole, 'header');
+    assert.equal(nome.props.style.color, colors.text);
+    assert.ok(nome.props.style.fontSize > codigo.props.style.fontSize);
+    assert.ok(nome.props.style.fontSize > leito.props.style.fontSize);
+  }
   findButton(view.ListHeaderComponent, 'Todas').props.onPress();
   render(); focus(); await new Promise(setImmediate);
   search(' int-7 ');

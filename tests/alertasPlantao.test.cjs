@@ -97,7 +97,8 @@ function montarComponente(buscarAlertaPlantao, estadoInicial = 'active') {
   const medias = { View: 'View', Text: 'Text', TouchableOpacity: 'TouchableOpacity', FlatList: 'FlatList', Modal: 'Modal', SafeAreaView: 'SafeAreaView' };
   const Componente = carregar('src/components/AlertaPlantao.js', 'AlertaPlantao', {
     ...medias, React, AppState, buscarAlertaPlantao, AbortController,
-    StyleSheet: { create: (estilos) => estilos }, colors: {}, fontes: {}, radius: {}, space: {},
+    StyleSheet: { create: (estilos) => estilos }, fontes: {}, radius: {}, space: {},
+    useTema: (criarEstilos) => ({ estilos: criarEstilos({}) }),
     setInterval(callback, ms) { timers.set(++proximoTimer, { callback, ms }); return proximoTimer; },
     clearInterval(id) { timers.delete(id); },
     useEffect(efeito) { if (!inicializado) efeitos.push(efeito); },
@@ -292,10 +293,11 @@ test('monta o alerta somente em sessão autenticada e usa identidade distinta ao
   let auth = { loading: false, session: null };
   const telas = Object.fromEntries([
     'LoginScreen', 'SetoresScreen', 'PacientesScreen', 'PacienteDetalhesScreen', 'NovaPassagemScreen',
-    'PacienteFormScreen', 'LeitosScreen', 'AdministracaoScreen', 'FuncionariosScreen',
+    'PacienteFormScreen', 'LeitosScreen', 'AdministracaoScreen', 'FuncionariosScreen', 'PerfilScreen',
   ].map((nome) => [nome, nome]));
   const Navegador = carregar('src/navigation/AppNavigator.js', 'AppNavigator', {
-    ...telas, React, View: 'View', ActivityIndicator: 'ActivityIndicator', AlertaPlantao: 'AlertaPlantao', cores: {},
+    ...telas, React, View: 'View', ActivityIndicator: 'ActivityIndicator', AlertaPlantao: 'AlertaPlantao',
+    useTema: () => ({ colors: {} }), fontes: {},
     NavigationContainer: 'NavigationContainer', DefaultTheme: { colors: {} },
     createNativeStackNavigator: () => ({ Navigator: 'Navigator', Screen: 'Screen' }), useAuth: () => auth,
   }, true);
