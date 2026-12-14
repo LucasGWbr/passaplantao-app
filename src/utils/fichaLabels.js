@@ -33,12 +33,15 @@ export const fichaLabels = {
   "eliminacao_vesical_detalhe": "Débito / detalhe",
   "clinica": "Clínica / cirúrgica",
   "obstetrica": "Obstetrícia",
+  "nivel_dependencia": "Nível de dependência",
+  "estado_geral": "Estado geral",
   "intercorrencias": "Intercorrências"
 };
 
 // Ordem de leitura independente da ordem em que as respostas foram preenchidas.
 const grupos = [
   ['Estado e conforto', ['consciencia', 'dor', 'local_dor']],
+  ['Classificação de enfermagem', ['nivel_dependencia']],
   ['Respiração', ['respiracao', 'oxigenio']],
   ['Sinais vitais', ['pa', 'fc', 'fr', 'tax', 'sat', 'hgt']],
   ['Alimentação e abdômen', ['dieta', 'dieta_detalhe', 'abdomen']],
@@ -48,6 +51,13 @@ const grupos = [
   ['Recém-nascido', ['rn_sexo', 'rn_dieta', 'rn_diurese', 'rn_meconio', 'rn_sinais']],
   ['Intercorrências', ['intercorrencias']],
 ];
+
+export function tituloFormulario(perfil, tipo) {
+  const titulo = perfil === 'enfermeiro' ? 'Formulário do enfermeiro'
+    : perfil === 'tecnico' ? 'Formulário do técnico de enfermagem' : 'Formulário legado';
+  const subtipo = tipo === 'clinica' || tipo === 'obstetrica' ? fichaLabels[tipo] : tipo;
+  return subtipo ? `${titulo} · ${subtipo}` : titulo;
+}
 
 export function agruparFicha(ficha = {}) {
   const preenchido = (valor) => valor !== null && valor !== undefined && String(valor).trim() !== '';

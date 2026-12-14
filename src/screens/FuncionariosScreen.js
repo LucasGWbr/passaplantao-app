@@ -1,14 +1,18 @@
 import React, { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import FormScrollView from '../components/FormScrollView';
 import { useFocusEffect } from '@react-navigation/native';
 import { funcionariosApi, administracaoApi } from '../services/api';
 import { podeAdministrar } from '../utils/permissoes';
 import { useAuth } from '../context/AuthContext';
-import { colors, radius, shadow, space } from '../theme.js';
+import { useTema } from '../context/TemaContext';
+import { radius, shadow, space } from '../theme.js';
 
 const vazio = { id: null, nome: '', email: '', matricula: '', funcao: '', nivel_acesso: 'assistencial', senha: '', setorIds: [] };
 
 export default function FuncionariosScreen() {
+  const { colors, estilos: s } = useTema(criarEstilos);
   const { profissional } = useAuth();
   const podeGerenciar = podeAdministrar(profissional);
   const [funcionarios, setFuncionarios] = useState([]);
@@ -93,11 +97,7 @@ export default function FuncionariosScreen() {
   );
 
   if (editando) return (
-    <ScrollView
-      contentInsetAdjustmentBehavior="automatic"
-      automaticallyAdjustKeyboardInsets
-      keyboardDismissMode="on-drag"
-      keyboardShouldPersistTaps="handled"
+    <FormScrollView
       style={s.container}
       contentContainerStyle={s.form}
     >
@@ -128,15 +128,15 @@ export default function FuncionariosScreen() {
           </TouchableOpacity>;
         })}
       </View>
-      <TouchableOpacity style={[s.primaryButton, (carregando || errosCadastro.length > 0 || !setores.length || !funcoes.length) && { opacity: 0.5 }]} disabled={salvando || carregando || errosCadastro.length > 0 || !setores.length || !funcoes.length} onPress={salvar}>
-        {salvando ? <ActivityIndicator color="#fff" /> : <Text style={s.primaryText}>Salvar</Text>}
+      <TouchableOpacity style={[s.primaryButton, s.formButton, (carregando || errosCadastro.length > 0 || !setores.length || !funcoes.length) && { opacity: 0.5 }]} disabled={salvando || carregando || errosCadastro.length > 0 || !setores.length || !funcoes.length} onPress={salvar}>
+        {salvando ? <ActivityIndicator color={colors.onAction} /> : <Text style={s.primaryText}>Salvar</Text>}
       </TouchableOpacity>
       <TouchableOpacity style={s.cancelButton} onPress={() => setEditando(false)}><Text style={s.cancelText}>Cancelar</Text></TouchableOpacity>
-    </ScrollView>
+    </FormScrollView>
   );
 
   return (
-    <View style={s.container}>
+    <SafeAreaView style={s.container} edges={['bottom', 'left', 'right']}>
       <FlatList
         contentInsetAdjustmentBehavior="automatic"
         data={funcionarios.filter((item) => mostrarInativos || item.ativo)}
@@ -148,7 +148,7 @@ export default function FuncionariosScreen() {
         ListEmptyComponent={!carregando && <Text style={s.empty}>Nenhum funcionário cadastrado.</Text>}
         renderItem={({ item }) => (
           <View style={s.card}>
-            <View style={{ flex: 1 }}>
+            <View style={s.cardInfo}>
               <Text style={s.name}>{item.nome}</Text>
               <Text style={s.info}>{item.nivel_acesso}</Text>
               <Text style={s.info}>{item.funcao} · Matrícula {item.matricula || '—'}</Text>
@@ -164,28 +164,30 @@ export default function FuncionariosScreen() {
         )}
       />
       <TouchableOpacity style={s.primaryButton} onPress={() => abrir()}><Text style={s.primaryText}>+ Cadastrar funcionário</Text></TouchableOpacity>
-    </View>
+    </SafeAreaView>
   );
 }
 
-const s = StyleSheet.create({
+const criarEstilos = (colors) => StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
   list: { padding: space.lg, paddingBottom: space.xl },
-  form: { padding: space.lg, paddingBottom: space.xl * 2, gap: space.sm },
+  form: { padding: space.lg, paddingBottom: space.xl, gap: space.sm, width: '100%', maxWidth: 720, alignSelf: 'center' },
   title: { color: colors.text, fontSize: 22, fontWeight: '800', marginBottom: space.sm },
   label: { color: colors.muted, fontSize: 12, fontWeight: '700', textTransform: 'uppercase', marginTop: space.sm },
-  input: { borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, borderRadius: radius.sm, padding: space.md, color: colors.text, fontSize: 16 },
+  input: { borderWidth: 1, borderColor: colors.inputBorder, backgroundColor: colors.surface, borderRadius: radius.sm, padding: space.md, color: colors.text, fontSize: 16 },
   helper: { color: colors.muted, fontSize: 12 },
   sectors: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginVertical: space.sm },
-  sectorChip: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.pill, paddingVertical: 8, paddingHorizontal: space.md },
-  sectorSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
+  sectorChip: { maxWidth: '100%', minHeight: 48, justifyContent: 'center', borderWidth: 1, borderColor: colors.border, borderRadius: radius.pill, paddingVertical: 8, paddingHorizontal: space.md },
+  sectorSelected: { backgroundColor: colors.action, borderColor: colors.primary },
   sectorText: { color: colors.text, fontSize: 13, fontWeight: '600' },
-  sectorTextSelected: { color: '#fff' },
-  primaryButton: { backgroundColor: colors.primary, borderRadius: radius.md, padding: space.lg, alignItems: 'center', margin: space.lg },
-  primaryText: { color: '#fff', fontWeight: '800' },
+  sectorTextSelected: { color: colors.onAction },
+  primaryButton: { backgroundColor: colors.action, borderRadius: radius.md, padding: space.lg, alignItems: 'center', margin: space.lg },
+  formButton: { marginHorizontal: 0 },
+  primaryText: { color: colors.onAction, fontWeight: '800', textAlign: 'center' },
   cancelButton: { alignItems: 'center', padding: space.md },
   cancelText: { color: colors.primary, fontWeight: '700' },
   card: { flexWrap: 'wrap', flexDirection: 'row', alignItems: 'center', gap: space.md, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, padding: space.lg, marginBottom: space.md, ...shadow },
+  cardInfo: { width: '100%' },
   name: { color: colors.text, fontSize: 16, fontWeight: '800' },
   info: { color: colors.muted, fontSize: 12, marginTop: 4 },
   disabled: { color: colors.danger, fontSize: 12, fontWeight: '700', marginTop: 4 },

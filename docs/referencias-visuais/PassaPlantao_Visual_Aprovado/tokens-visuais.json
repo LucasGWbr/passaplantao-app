@@ -1,0 +1,68 @@
+{
+  "referencia": "Foco no turno — aprovado em 11/12/2026",
+  "cores": {
+    "branco": {
+      "bg": "#F8F6FA",
+      "surface": "#FFFFFF",
+      "ink": "#302139",
+      "body": "#514358",
+      "line": "#E7E0EB",
+      "soft": "#F0EAF5",
+      "accent": "#58376D",
+      "warning": "#883D1C",
+      "warning-bg": "#FFF0E6",
+      "lima": "#DDF58C",
+      "plum": "#392344",
+      "current": "#F3F8E9",
+      "current-line": "#CFDCAF",
+      "green": "#3B541E",
+      "input": "#FFFFFF",
+      "white": "#FFF8FF"
+    },
+    "escuro": {
+      "bg": "#211B28",
+      "surface": "#302738",
+      "ink": "#F4EDF8",
+      "body": "#C7B9CF",
+      "line": "#584961",
+      "soft": "#403149",
+      "accent": "#DDF58C",
+      "warning": "#FFD1B4",
+      "warning-bg": "#4B3027",
+      "lima": "#DDF58C",
+      "plum": "#392344",
+      "current": "#303727",
+      "current-line": "#596C3C",
+      "green": "#DDF58C",
+      "input": "#292130",
+      "white": "#FFF8FF"
+    }
+  },
+  "tipografia": {
+    "familia": "Inter (ou sistema como fallback)",
+    "nome_paciente": 29,
+    "nome_paciente_estreito": 26,
+    "nome_card_lista": 18,
+    "titulo_anterior": 22,
+    "titulo_atual": 18,
+    "corpo": [
+      14,
+      15,
+      16
+    ],
+    "metadados": [
+      12,
+      13
+    ]
+  },
+  "geometria": {
+    "margem_lateral": 20,
+    "card_anterior_raio": 23,
+    "card_atual_raio": 21,
+    "card_lista_raio": 21,
+    "acao_raio": 12,
+    "acao_altura_minima": 48,
+    "moldura_demonstracao_max": 430
+  },
+  "observacao": "Dimensões de referência. No nativo usar unidades lógicas, fontes escaláveis, safe areas e layout flexível; não inserir moldura de telefone nem barra de status fictícia."
+}

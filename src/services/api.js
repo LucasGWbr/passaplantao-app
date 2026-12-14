@@ -38,7 +38,7 @@ export const pacientesApi = {
     requireId(setorId, 'Setor');
     let query = supabase
       .from('pacientes')
-      .select('*, leito_detalhe:leitos!pacientes_leito_id_fkey(id, identificacao), passagens_plantao(id, estado_geral, data_hora, ativo)')
+      .select('*, leito_detalhe:leitos!pacientes_leito_id_fkey(id, identificacao), passagens_plantao(id, estado_geral, data_hora, finalizada_em, profissional_id, perfil_formulario, rascunho, ativo)')
       .eq('setor_id', setorId)
       .eq('passagens_plantao.ativo', true);
     if (filtro === 'ativos') query = query.eq('ativo', true);
@@ -47,16 +47,24 @@ export const pacientesApi = {
       await query
         .order('identificacao')
         .order('data_hora', { referencedTable: 'passagens_plantao', ascending: false })
-        .limit(1, { referencedTable: 'passagens_plantao' })
     ) ?? [];
     if (!Array.isArray(rows)) throw new Error('A lista de pacientes retornou um formato inesperado.');
     const pacientes = rows.map(({ passagens_plantao, leito_detalhe, ...p }) => ({
       ...p,
       leito_id: p.leito_id ?? leito_detalhe?.id ?? null,
       leito: leito_detalhe?.identificacao ?? p.leito ?? null,
-      ultima: passagens_plantao?.[0] ?? null,
+      ultima: passagens_plantao?.find((registro) => registro.rascunho !== true) ?? null,
+      registros: passagens_plantao ?? [],
     }));
-    const passagemIds = pacientes.map((p) => p.ultima?.id).filter(Boolean);
+    const avaliacoesPorPaciente = new Map();
+    if (pacientes.length) {
+      const resultado = await supabase.rpc('pp_ultimas_avaliacoes', { p_paciente_ids: pacientes.map(({ id }) => id) });
+      if (resultado.error || !Array.isArray(resultado.data)) {
+        throw new Error('Não foi possível consultar as avaliações clínicas. Tente novamente ou entre em contato com o suporte.');
+      }
+      for (const avaliacao of resultado.data) avaliacoesPorPaciente.set(String(avaliacao.paciente_id), avaliacao);
+    }
+    const passagemIds = pacientes.flatMap((p) => p.registros.filter((r) => r.rascunho !== true).map((r) => r.id));
     const pendenciasPorPassagem = new Map();
     if (passagemIds.length) {
       const itens = unwrap(await supabase.from('itens_checklist')
@@ -72,7 +80,13 @@ export const pacientesApi = {
     }
     return pacientes.map((p) => ({
       ...p,
-      checklistPendente: pendenciasPorPassagem.get(p.ultima?.id) ?? { total: 0, criticos: 0 },
+      avaliacao: avaliacoesPorPaciente.get(String(p.id)) ?? null,
+      pendenciasPorPassagem: Object.fromEntries(p.registros.map((r) => [r.id, pendenciasPorPassagem.get(r.id) ?? { total: 0, criticos: 0 }])),
+      checklistAnterior: pendenciasPorPassagem.get(p.ultima?.id) ?? { total: 0, criticos: 0 },
+      checklistPendente: p.registros.reduce((resumo, registro) => {
+        const pendente = pendenciasPorPassagem.get(registro.id);
+        return { total: resumo.total + (pendente?.total ?? 0), criticos: resumo.criticos + (pendente?.criticos ?? 0) };
+      }, { total: 0, criticos: 0 }),
     }));
   },
 
@@ -90,6 +104,10 @@ export const pacientesApi = {
   }) => {
     requireId(setor_id, 'Setor');
     if (!identificacao?.trim()) throw new Error('Informe a identificação do paciente.');
+    const { data: disponivel, error: erroInternacoes } = await supabase.rpc('pp_internacoes_disponiveis');
+    if (erroInternacoes || disponivel !== true) {
+      throw new Error('O cadastro de internações está indisponível. Entre em contato com o suporte.');
+    }
     const paciente = unwrap(await supabase
       .from('pacientes')
       .insert({
@@ -108,7 +126,9 @@ export const pacientesApi = {
       })
       .select('*, leito_detalhe:leitos!pacientes_leito_id_fkey(id, identificacao)')
       .single());
-    if (!paciente) throw new Error('O Supabase não retornou o paciente cadastrado.');
+    if (!paciente?.id || typeof paciente.codigo_internacao !== 'string' || !paciente.codigo_internacao.trim()) {
+      throw new Error('Não foi possível confirmar o ID de internação. Atualize a lista de internações antes de tentar novamente.');
+    }
     return { ...paciente, leito: paciente.leito_detalhe?.identificacao ?? null };
   },
 
@@ -116,25 +136,23 @@ export const pacientesApi = {
     identificacao,
     leito_id,
     leito = null,
-    cpf = null,
-    data_nascimento = null,
-    prontuario = null,
-    nome_mae = null,
-    genero = null,
-    nivel_dependencia = null,
+    cpf,
+    data_nascimento,
+    prontuario,
+    nome_mae,
+    genero,
+    nivel_dependencia,
   }) => {
-    requireId(id, 'Paciente');
+    requireId(id, 'Internação');
     const updatePayload = {
       identificacao: identificacao.trim(),
       leito_id: leito_id || null,
       ...(leito ? { leito } : {}),
-      cpf: cpf?.trim() || null,
-      data_nascimento: data_nascimento || null,
-      prontuario: prontuario?.trim() || null,
-      nome_mae: nome_mae?.trim() || null,
-      genero: genero || null,
-      nivel_dependencia: nivel_dependencia || null,
     };
+    const camposOpcionais = { cpf: cpf?.trim() ?? cpf, data_nascimento, prontuario: prontuario?.trim() ?? prontuario, nome_mae: nome_mae?.trim() ?? nome_mae, genero, nivel_dependencia };
+    for (const [campo, valor] of Object.entries(camposOpcionais)) {
+      if (valor !== undefined) updatePayload[campo] = valor || null;
+    }
     const paciente = unwrap(
       await supabase
         .from('pacientes')
@@ -209,7 +227,7 @@ export const checklistApi = {
     const passagens = unwrap(await supabase.from('passagens_plantao').select('id').eq('paciente_id', pacienteId).eq('ativo', true)) ?? [];
     if (!passagens.length) return [];
     const rows = unwrap(await supabase.from('itens_checklist')
-      .select('id, passagem_id, descricao, prioridade, registrado_por, registrado_em, atualizado_em, cancelado_em, cancelado_por, confirmacoes_checklist(item_id, confirmado_por, confirmado_em)')
+      .select('id, passagem_id, descricao, prioridade, registrado_por, registrado_em, atualizado_em, cancelado_em, cancelado_por, confirmacoes_checklist(item_id, confirmado_por, confirmado_em, profissionais:profissionais!confirmacoes_checklist_confirmado_por_fkey(nome))')
       .in('passagem_id', passagens.map((p) => p.id))
       .order('registrado_em', { ascending: false })) ?? [];
     return rows.map((item) => ({ ...item, confirmacoes: item.confirmacoes_checklist ?? [], confirmado: !!item.confirmacoes_checklist?.length }));
@@ -217,7 +235,7 @@ export const checklistApi = {
   listByPassagem: async (passagemId) => {
     requireId(passagemId, 'Passagem');
     const rows = unwrap(await supabase.from('itens_checklist')
-      .select('id, passagem_id, descricao, prioridade, registrado_por, registrado_em, atualizado_em, cancelado_em, cancelado_por, confirmacoes_checklist(item_id, confirmado_por, confirmado_em)')
+      .select('id, passagem_id, descricao, prioridade, registrado_por, registrado_em, atualizado_em, cancelado_em, cancelado_por, confirmacoes_checklist(item_id, confirmado_por, confirmado_em, profissionais:profissionais!confirmacoes_checklist_confirmado_por_fkey(nome))')
       .eq('passagem_id', passagemId).order('registrado_em')) ?? [];
     return rows.map((item) => ({ ...item, confirmacoes: item.confirmacoes_checklist ?? [], confirmado: !!item.confirmacoes_checklist?.length }));
   },
@@ -311,6 +329,39 @@ export const administracaoApi = {
   },
 };
 
+export async function getPerfilFormularioAtual() {
+  let resultado;
+  try {
+    resultado = await supabase.rpc('pp_perfil_formulario_atual');
+  } catch {
+    // A indisponibilidade da consulta recebe a mesma mensagem da operação.
+  }
+  if (!resultado || resultado.error) {
+    throw new Error('Não foi possível verificar sua função para o formulário. Tente novamente ou entre em contato com o suporte.');
+  }
+  if (resultado.data === 'enfermeiro' || resultado.data === 'tecnico') return resultado.data;
+  throw new Error('Sua função profissional não está habilitada para preencher passagens de plantão.');
+}
+
+async function camposFormulario({ perfilSolicitado, estado_geral, ficha, atualizarDependencia }) {
+  const perfil = await getPerfilFormularioAtual();
+  if (perfilSolicitado != null && perfilSolicitado !== perfil) {
+    const erro = new Error('Sua função profissional mudou. Confira o formulário atualizado antes de salvar.');
+    erro.code = 'PERFIL_FORMULARIO_ALTERADO';
+    throw erro;
+  }
+  const respostas = { ...ficha };
+  delete respostas._atualizar_dependencia;
+  if (perfil === 'enfermeiro') {
+    if (atualizarDependencia === true) respostas._atualizar_dependencia = true;
+    return { perfil_formulario: perfil, estado_geral, ficha: respostas };
+  }
+
+  delete respostas.estado_geral;
+  delete respostas.nivel_dependencia;
+  return { perfil_formulario: perfil, estado_geral: null, ficha: respostas };
+}
+
 export const passagensApi = {
   listByPaciente: async (pacienteId) =>
     unwrap(
@@ -322,11 +373,49 @@ export const passagensApi = {
         .order('data_hora', { ascending: false })
     ),
 
-  salvamentoPendente,
-  repetirSalvamento,
+  // pendencias: [{ descricao }]
+  create: async ({ paciente_id, estado_geral, observacao, pendencias = [], itensChecklist = [], ficha = {}, tipo_ficha = 'clinica', perfil_formulario, atualizarDependencia, rascunho = true }) => {
+    requireId(paciente_id, 'Paciente');
+    const formulario = await camposFormulario({ perfilSolicitado: perfil_formulario, estado_geral, ficha, atualizarDependencia });
+    const paciente = unwrap(await supabase.from('pacientes').select('ativo').eq('id', paciente_id).single());
+    if (paciente?.ativo === false) throw new Error('Não é possível registrar passagem para um paciente que recebeu alta.');
+    const profissional_id = await getMeuProfissionalId();
+    const passagem = unwrap(
+      await supabase
+        .from('passagens_plantao')
+        .insert({ paciente_id, profissional_id, ...formulario, observacao, tipo_ficha, rascunho: true, data_hora: new Date().toISOString() })
+        .select()
+        .single()
+    );
+    if (pendencias.length) {
+      const { error } = await supabase.from('pendencias').insert(
+        pendencias.map((p) => ({ passagem_id: passagem.id, descricao: p.descricao, status: STATUS_PENDENCIA.ABERTA }))
+      );
+      if (error) {
+        await supabase.from('passagens_plantao').update({ ativo: false }).eq('id', passagem.id); // desfaz
+        throw error;
+      }
+    }
+    try {
+      for (const item of itensChecklist.filter((i) => i.descricao?.trim())) {
+        await checklistApi.create({ passagem_id: passagem.id, descricao: item.descricao, prioridade: item.prioridade });
+      }
+    } catch (error) {
+      await supabase.from('passagens_plantao').update({ ativo: false }).eq('id', passagem.id);
+      throw error;
+    }
+    if (!rascunho) return unwrap(await supabase.from('passagens_plantao').update({ rascunho: false }).eq('id', passagem.id).eq('rascunho', true).select().single());
+    return passagem;
+  },
 
-  // O servidor grava paciente, passagem e cuidados em uma única transação.
-  create: async (dados) => salvarPassagem(null, dados),
+  // Cuidados só podem ser alterados no rascunho; a finalização acontece após salvar todos os itens.
+  update: async (id, { estado_geral, observacao, itensChecklist, ficha = {}, tipo_ficha = 'clinica', perfil_formulario, atualizarDependencia, rascunho = true }) => {
+    requireId(id, 'Passagem');
+    const formulario = await camposFormulario({ perfilSolicitado: perfil_formulario, estado_geral, ficha, atualizarDependencia });
+    const rows = unwrap(
+      await supabase.from('passagens_plantao').update({ ...formulario, observacao, tipo_ficha }).eq('id', id).eq('rascunho', true).select()
+    );
+    if (!rows?.length) throw new Error('Só o autor pode editar esta passagem.');
 
   update: async (id, dados) => {
     requireId(id, 'Passagem');

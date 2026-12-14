@@ -54,7 +54,7 @@ Antes de usar os formulários FOR 004 (clínica/cirúrgica) e FOR 005 (obstetrí
 
 Execute `20261108_finalizacao_passagem.sql` após as migrações de checklist e fichas. A migração bloqueia edição e exclusão de passagens finalizadas e alterações nos seus itens, preservando confirmações de recebimento em separado. Registros antigos com `rascunho = false` também ficam protegidos.
 
-Os novos cuidados são cadastrados somente no formulário da passagem. Pendências antigas continuam visíveis para preservar o histórico. Confirmar recebimento não significa concluir a tarefa. O formulário por etapas permanece como melhoria futura.
+Os novos cuidados são cadastrados somente no formulário da passagem. Pendências antigas continuam visíveis para preservar o histórico. Confirmar recebimento não significa concluir a tarefa. A passagem é preenchida em três etapas: avaliação, registro e cuidados, e revisão. O rascunho pode ser salvo em qualquer etapa.
 
 ### Correção de tipos na proteção de passagens
 
@@ -85,3 +85,7 @@ A listagem de funcionários, setores e funções agora é consultada diretamente
 Publique o código **e a configuração** atualizados usando `supabase functions deploy gerenciar-funcionarios --no-verify-jwt`. A validação legada do gateway fica desabilitada; a função valida obrigatoriamente o token pelo Supabase Auth com `auth.getUser(token)` e confirma o nível de acesso ativo no banco antes de qualquer operação. Isso permite os novos tokens assinados com chaves assimétricas sem tornar o cadastro público.
 
 A mensagem exibida no app agora inclui o motivo retornado: 401 (sessão/token), 403 (perfil sem acesso), 404 (função não publicada) ou erro de banco/serviço. Se não houver setores ativos, cadastre ou reative um setor no painel. Matrícula é opcional, conforme o esquema do banco.
+
+## Edição do próprio perfil
+
+Execute `20261210_meu_perfil.sql` no SQL Editor depois da migração de administração. O perfil ativo pode alterar o próprio nome e telefone. A função identifica o usuário pela sessão e o telefone fica acessível apenas à própria conta autenticada.

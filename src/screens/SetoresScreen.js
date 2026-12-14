@@ -4,13 +4,17 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from "@react-navigation/native";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../context/AuthContext";
-import { cores, fontes } from "../theme.js";
-import { mensagemErro } from '../utils/erros';
+import { useTema } from '../context/TemaContext';
+import { fontes, radius } from "../theme.js";
+import CabecalhoApp from '../components/CabecalhoApp';
+import NavegacaoInferior from '../components/NavegacaoInferior';
+import AvatarPerfil from '../components/AvatarPerfil';
 
 import { podeAdministrar } from '../utils/permissoes';
 
 export default function SetoresScreen({ navigation }) {
-  const { profissional, signOut, erroPerfil, recarregarPerfil } = useAuth();
+  const { colors, estilos: styles } = useTema(criarEstilos);
+  const { profissional } = useAuth();
   const [setores, setSetores] = useState([]);
   const [carregando, setCarregando] = useState(true);
   const [erroConsulta, setErroConsulta] = useState(null);
@@ -51,41 +55,24 @@ export default function SetoresScreen({ navigation }) {
     }, [carregarSetores])
   );
 
-  if (carregando) {
-    return (
-      <SafeAreaView style={styles.centro} edges={['top', 'bottom']}>
-        <ActivityIndicator color={cores.azul} />
-      </SafeAreaView>
-    );
-  }
-
   return (
-    <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
-      <Text style={styles.saudacao}>Olá, {profissional?.nome?.split(" ")[0]}</Text>
-      <Text style={styles.titulo}>Selecione o setor</Text>
-
-      {(erroConsulta || erroPerfil) && <View style={styles.erroConsulta} accessibilityLiveRegion="polite">
-        <Text style={styles.erroTexto}>{erroPerfil || erroConsulta}</Text>
-        {setores.length > 0 && <Text style={styles.erroTexto}>Os dados exibidos podem estar desatualizados.</Text>}
-        <TouchableOpacity onPress={erroPerfil ? recarregarPerfil : carregarSetores}>
-          <Text style={styles.tentarNovamente}>Tentar novamente</Text>
-        </TouchableOpacity>
-      </View>}
-
-      {perfilCoordenacao && (
-        <TouchableOpacity style={styles.gerenciarFuncionarios} onPress={() => navigation.navigate('Administracao')}>
-          <Text style={styles.gerenciarLeitosTexto}>Painel de administração</Text>
-        </TouchableOpacity>
-      )}
-
+    <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
+      <View style={styles.topo}><CabecalhoApp navigation={navigation} /></View>
       <FlatList
         contentInsetAdjustmentBehavior="never"
         data={setores}
         keyExtractor={(item) => item.id}
-        contentContainerStyle={{ paddingBottom: 24 }}
-        ListEmptyComponent={!erroConsulta && !erroPerfil && profissional &&
-          <Text style={styles.vazio}>Nenhum setor vinculado a este profissional.</Text>
-        }
+        contentContainerStyle={styles.lista}
+        ListHeaderComponent={<>
+          {!!profissional?.nome && <Text style={styles.saudacao}>Olá, {profissional.nome.split(" ")[0]}</Text>}
+          <Text accessibilityRole="header" style={styles.titulo}>Selecione o setor</Text>
+          {perfilCoordenacao && <TouchableOpacity style={styles.gerenciarFuncionarios} onPress={() => navigation.navigate('Administracao')}>
+            <Text style={styles.gerenciarLeitosTexto}>Painel de administração</Text>
+          </TouchableOpacity>}
+        </>}
+        ListEmptyComponent={carregando
+          ? <ActivityIndicator style={styles.vazio} color={colors.primary} />
+          : <Text style={styles.vazio}>Nenhum setor vinculado a este profissional.</Text>}
         renderItem={({ item }) => (
           <View style={styles.card}>
             <TouchableOpacity style={styles.cardPrincipal} onPress={() => navigation.navigate("Pacientes", { setor: item })}>
@@ -101,37 +88,31 @@ export default function SetoresScreen({ navigation }) {
         )}
       />
 
-      <TouchableOpacity style={styles.sair} onPress={signOut}>
-        <Text style={styles.sairTexto}>Sair</Text>
-      </TouchableOpacity>
+      <NavegacaoInferior navigation={navigation} ativo="Setores" />
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: cores.fundo, paddingHorizontal: 20 },
-  centro: { flex: 1, backgroundColor: cores.fundo, justifyContent: "center", alignItems: "center" },
-  saudacao: { color: cores.textoSecundario, fontSize: 13, fontFamily: fontes.regular },
-  titulo: { color: cores.texto, fontSize: 24, fontFamily: fontes.bold, marginBottom: 20 },
+const criarEstilos = (colors) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.bg },
+  lista: { paddingHorizontal: 20, paddingTop: 14, paddingBottom: 24, width: '100%', maxWidth: 720, alignSelf: 'center' },
+  topo: { paddingHorizontal: 20, width: '100%', maxWidth: 720, alignSelf: 'center' },
+  saudacao: { color: colors.muted, fontSize: 14, fontFamily: fontes.semibold, marginBottom: 6 },
+  titulo: { color: colors.text, fontSize: 31, letterSpacing: -1.1, fontFamily: fontes.bold, marginBottom: 20 },
   card: {
-    backgroundColor: cores.card,
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: cores.borda,
-    borderRadius: 14,
+    borderColor: colors.border,
+    borderRadius: radius.lg,
     paddingVertical: 18,
     paddingHorizontal: 18,
     marginBottom: 10,
   },
   cardPrincipal: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  gerenciarLeitos: { borderTopWidth: 1, borderTopColor: cores.borda, marginTop: 12, paddingTop: 10 },
-  gerenciarFuncionarios: { alignSelf: 'flex-start', borderWidth: 1, borderColor: cores.borda, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 9, marginBottom: 14, backgroundColor: cores.card },
-  gerenciarLeitosTexto: { color: cores.azul, fontSize: 13, fontFamily: fontes.semibold },
-  cardTitulo: { color: cores.texto, fontSize: 16, fontFamily: fontes.semibold },
-  cardSeta: { color: cores.azul, fontSize: 20, fontFamily: fontes.regular },
-  vazio: { color: cores.textoSecundario, fontFamily: fontes.regular, marginTop: 20, textAlign: "center" },
-  sair: { paddingVertical: 14, alignItems: "center", marginTop: "auto", marginBottom: 20 },
-  sairTexto: { color: cores.critico, fontSize: 14, fontFamily: fontes.semibold },
-  erroConsulta: { backgroundColor: '#FFFBEB', padding: 16, borderRadius: 14, gap: 8, marginBottom: 16 },
-  erroTexto: { color: cores.texto, fontSize: 15, lineHeight: 22 },
-  tentarNovamente: { color: cores.azul, fontFamily: fontes.semibold, paddingVertical: 8 },
+  gerenciarLeitos: { borderTopWidth: 1, borderTopColor: colors.border, marginTop: 12, paddingTop: 10 },
+  gerenciarFuncionarios: { alignSelf: 'flex-start', borderWidth: 1, borderColor: colors.border, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 9, marginBottom: 14, backgroundColor: colors.surface },
+  gerenciarLeitosTexto: { color: colors.primary, fontSize: 13, fontFamily: fontes.semibold },
+  cardTitulo: { flex: 1, marginRight: 12, color: colors.text, fontSize: 16, fontFamily: fontes.semibold },
+  cardSeta: { color: colors.primary, fontSize: 20, fontFamily: fontes.regular },
+  vazio: { color: colors.muted, fontFamily: fontes.regular, marginTop: 20, textAlign: "center" },
 });

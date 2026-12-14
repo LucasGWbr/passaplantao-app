@@ -1,14 +1,55 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { View, Text, TextInput, FlatList, TouchableOpacity, Pressable, Alert, StyleSheet, RefreshControl, AppState } from 'react-native';
+import React, { useCallback, useMemo, useState } from 'react';
+import {
+  View,
+  Text,
+  TextInput,
+  FlatList,
+  TouchableOpacity,
+  Pressable,
+  Alert,
+  StyleSheet,
+  RefreshControl,
+  Keyboard,
+  KeyboardAvoidingView,
+  useWindowDimensions,
+} from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { pacientesApi, mensagemErro } from '../services/api';
-import EstadoBadge from '../components/EstadoBadge';
-import { colors, space, radius, shadow, estadoVisual, formatData } from '../theme.js';
+import { useHeaderHeight } from '@react-navigation/elements';
+import { pacientesApi } from '../services/api';
+import CabecalhoApp from '../components/CabecalhoApp';
+import NavegacaoInferior from '../components/NavegacaoInferior';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import {
+  Sun,
+  Building2,
+  CheckCheck,
+  CircleAlert,
+  SquarePen,
+  CircleDashed,
+  Plus,
+  Search,
+  FileCheck2,
+} from 'lucide-react-native';
+import { useRegistroAtual } from '../context/RegistroAtualContext';
+import { useAuth } from '../context/AuthContext';
+import { selecionarContinuidade, idadePaciente, horarioRegistro } from '../utils/continuidade';
+import { normalizarFuncaoFormulario } from '../utils/perfilFormulario';
+import { useTema } from '../context/TemaContext';
+import { fontes, marca } from '../theme.js';
+import {
+  AVISO_MIGRACAO_INTERNACAO,
+  CODIGO_INTERNACAO_INDISPONIVEL,
+  codigoInternacao,
+  filtrarInternacoes,
+} from '../utils/internacao';
 
 export default function PacientesScreen({ route, navigation }) {
+  const { colors, estilos: s } = useTema(criarEstilos);
+  const { width } = useWindowDimensions();
+  const { profissional } = useAuth();
+  const { registroId } = useRegistroAtual();
   const { setor } = route.params; // { id, nome }
-  const insets = useSafeAreaInsets();
+  const headerHeight = useHeaderHeight();
   const [pacientes, setPacientes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [erroConsulta, setErroConsulta] = useState(null);
@@ -32,183 +73,350 @@ export default function PacientesScreen({ route, navigation }) {
     }
   }, [setor.id, filtro]);
 
-  useFocusEffect(useCallback(() => {
-    load();
-    const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') load();
-    });
-    return () => { subscription.remove(); consultaRef.current += 1; };
-  }, [load]));
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load]),
+  );
 
-  const resumo = useMemo(() => {
-    const m = new Map();
-    pacientes.forEach((p) => {
-      const v = estadoVisual(p.ultima?.estado_geral);
-      const cur = m.get(v.cor) ?? { ...v, n: 0 };
-      cur.n += 1;
-      m.set(v.cor, cur);
-    });
-    return [...m.values()];
-  }, [pacientes]);
+  const pacientesVisiveis = useMemo(() => filtrarInternacoes(pacientes, busca), [pacientes, busca]);
+  const faltaCodigo = pacientes.some((internacao) => !codigoInternacao(internacao));
 
-  const encerrarAtendimento = (p, motivo) =>
-    Alert.alert(motivo === 'óbito' ? 'Registrar óbito' : 'Dar alta', `Confirmar ${motivo} de ${p.identificacao}? O paciente será removido da lista de ativos.`, [
-      { text: 'Cancelar', style: 'cancel' },
-      {
-        text: 'Confirmar',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await pacientesApi.desativar(p.id);
-            setPacientes((prev) => prev.filter((x) => x.id !== p.id));
-          } catch (e) {
-            Alert.alert('Erro', e.message);
-          }
-        },
-      },
-    ]);
-
-  const pacientesVisiveis = useMemo(() => {
-    const termo = busca.trim().toLocaleLowerCase('pt-BR');
-    if (!termo) return pacientes;
-    return pacientes.filter((p) => `${p.identificacao} ${p.leito ?? ''}`.toLocaleLowerCase('pt-BR').includes(termo));
-  }, [pacientes, busca]);
-
-  const listaFinal = useMemo(() => somentePendentes
-    ? pacientesVisiveis.filter((p) => p.checklistPendente?.total > 0)
-    : pacientesVisiveis, [pacientesVisiveis, somentePendentes]);
-
-  const Header = () =>
-    pacientes.length ? (
-      <View style={s.resumoRow}>
-        {resumo.map((r) => (
-          <View key={r.cor} style={[s.resumoChip, { backgroundColor: r.fundo }]}>
-            <View style={[s.dot, { backgroundColor: r.cor }]} />
-            <Text style={[s.resumoTxt, { color: r.cor }]}>{r.n} {r.rotulo}</Text>
-          </View>
-        ))}
-      </View>
-    ) : null;
+  const listaFinal = useMemo(
+    () =>
+      somentePendentes ? pacientesVisiveis.filter((p) => p.checklistPendente?.total > 0) : pacientesVisiveis,
+    [pacientesVisiveis, somentePendentes],
+  );
 
   return (
-    <View style={s.container}>
-      <FlatList
-        contentInsetAdjustmentBehavior="automatic"
-        data={listaFinal}
-        keyExtractor={(i) => i.id}
-        contentContainerStyle={[s.list, { paddingBottom: insets.bottom + 96 }]}
-        refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />}
-        ListHeaderComponent={(
-          <View>
-            <TextInput
-              style={s.search}
-              value={busca}
-              onChangeText={setBusca}
-              placeholder="Buscar por nome ou leito"
-              placeholderTextColor={colors.muted}
-              accessibilityLabel="Buscar pacientes por nome ou leito"
+    <KeyboardAvoidingView style={s.container} behavior="padding" keyboardVerticalOffset={headerHeight}>
+      <SafeAreaView style={s.container} edges={['top', 'left', 'right']}>
+        <FlatList
+          contentInsetAdjustmentBehavior="never"
+          automaticallyAdjustKeyboardInsets={false}
+          keyboardDismissMode="on-drag"
+          keyboardShouldPersistTaps="handled"
+          data={listaFinal}
+          keyExtractor={(i) => i.id}
+          contentContainerStyle={[s.list, width < 380 && { paddingHorizontal: 14 }]}
+          refreshControl={
+            <RefreshControl
+              refreshing={loading}
+              onRefresh={load}
+              tintColor={colors.primary}
+              colors={[colors.primary]}
+              progressBackgroundColor={colors.surface}
             />
-            <View style={s.filters}>
-              {[['ativos', 'Ativos'], ['desativados', 'Alta/óbito'], ['todos', 'Todos']].map(([value, label]) => (
-                <TouchableOpacity key={value} onPress={() => setFiltro(value)} style={[s.filterChip, filtro === value && s.filterChipSelected]}>
-                  <Text style={[s.filterText, filtro === value && s.filterTextSelected]}>{label}</Text>
-                </TouchableOpacity>
-              ))}
-              <TouchableOpacity onPress={() => setSomentePendentes((value) => !value)} style={[s.filterChip, somentePendentes && s.filterChipSelected]}>
-                <Text style={[s.filterText, somentePendentes && s.filterTextSelected]}>Com checklist pendente</Text>
-              </TouchableOpacity>
-            </View>
-            <Header />
-            {!!erroConsulta && <View style={s.erroConsulta} accessibilityLiveRegion="polite">
-              <Text style={s.erroTexto}>{erroConsulta}</Text>
-              {pacientes.length > 0 && <Text style={s.erroTexto}>Os dados exibidos podem estar desatualizados.</Text>}
-              <TouchableOpacity disabled={loading} onPress={load}><Text style={s.tentarNovamente}>{loading ? 'Consultando...' : 'Tentar novamente'}</Text></TouchableOpacity>
-            </View>}
-          </View>
-        )}
-        ListEmptyComponent={!loading && !erroConsulta && <Text style={s.empty}>{somentePendentes ? 'Nenhum paciente com checklist pendente.' : busca ? 'Nenhum paciente encontrado.' : 'Nenhum paciente neste filtro.'}</Text>}
-        renderItem={({ item }) => {
-          const v = estadoVisual(item.ultima?.estado_geral);
-          return (
-            <Pressable
-              style={({ pressed }) => [s.card, { borderLeftColor: v.cor }, pressed && { opacity: 0.85 }]}
-              onPress={() => navigation.navigate('PacienteDetalhes', { paciente: item })}
-            >
-              <View style={s.cardTop}>
+          }
+          ListHeaderComponent={
+            <View>
+              <CabecalhoApp navigation={navigation} />
+              <View style={s.welcome}>
                 <View style={{ flex: 1 }}>
-                  <Text style={s.nome} numberOfLines={1}>{item.identificacao}</Text>
-                  {!!item.leito && <Text style={s.leito}>Leito {item.leito}</Text>}
-                  {!!item.checklistPendente?.total && <Text style={[s.pendingBadge, item.checklistPendente.criticos > 0 && s.criticalPending]}>
-                    {item.checklistPendente.total} {item.checklistPendente.total === 1 ? 'item pendente' : 'itens pendentes'}
-                    {item.checklistPendente.criticos > 0 ? ` · ${item.checklistPendente.criticos} crítico${item.checklistPendente.criticos === 1 ? '' : 's'}` : ''}
-                  </Text>}
+                  <Text style={s.eyebrow}>
+                    {new Date().toLocaleDateString('pt-BR', {
+                      weekday: 'long',
+                      day: 'numeric',
+                      month: 'long',
+                    })}
+                  </Text>
+                  <Text accessibilityRole="header" style={s.saudacao}>
+                    Bom plantão,{'\n'}
+                    {profissional?.nome?.split(' ')[0] ?? 'equipe'}.
+                  </Text>
                 </View>
-                <EstadoBadge estado={item.ultima?.estado_geral} />
+                <View style={s.sol}>
+                  <Sun size={24} color={marca.ameixa} />
+                </View>
               </View>
-
-              <View style={s.cardBottom}>
-                <Text style={s.data}>
-                  {item.ultima ? `Última passagem: ${formatData(item.ultima.data_hora)}` : 'Nenhuma passagem registrada'}
+              <View style={s.setorCompacto}>
+                <Building2 size={17} color={colors.muted} />
+                <Text style={s.setorTexto}>{setor.nome}</Text>
+              </View>
+              <View style={s.secaoRow}>
+                <Text accessibilityRole="header" style={s.secao}>
+                  Seus pacientes
                 </Text>
-                <View style={s.actions}>
-                  <TouchableOpacity hitSlop={8} onPress={() => navigation.navigate('PacienteForm', { setor, paciente: item })}>
-                    <Text style={s.edit}>Editar</Text>
-                  </TouchableOpacity>
-                  {item.ativo !== false && (
-                    <TouchableOpacity hitSlop={8} onPress={() => Alert.alert('Encerrar atendimento', 'Escolha como encerrar o atendimento.', [
-                      { text: 'Cancelar', style: 'cancel' },
-                      { text: 'Dar alta', onPress: () => encerrarAtendimento(item, 'alta') },
-                      { text: 'Registrar óbito', style: 'destructive', onPress: () => encerrarAtendimento(item, 'óbito') },
-                    ])}>
-                      <Text style={s.discharge}>Alta/óbito</Text>
-                    </TouchableOpacity>
-                  )}
-                </View>
+                <Text style={s.contagem}>{listaFinal.length} internações</Text>
               </View>
-            </Pressable>
-          );
-        }}
-      />
+              <View style={s.searchRow}>
+                <Search size={19} color={colors.muted} />
+                <TextInput
+                  style={s.search}
+                  value={busca}
+                  onChangeText={setBusca}
+                  placeholder="Buscar por ID, nome ou leito"
+                  placeholderTextColor={colors.placeholder}
+                  accessibilityLabel="Buscar internações por ID, nome ou leito"
+                  returnKeyType="search"
+                  onSubmitEditing={Keyboard.dismiss}
+                />
+              </View>
+              {faltaCodigo && (
+                <Text accessibilityRole="alert" style={s.avisoCodigo}>
+                  {AVISO_MIGRACAO_INTERNACAO}
+                </Text>
+              )}
+              <View style={s.filters}>
+                {[
+                  ['ativos', 'Ativas'],
+                  ['desativados', 'Alta/óbito'],
+                  ['todos', 'Todas'],
+                ].map(([value, label]) => (
+                  <TouchableOpacity
+                    key={value}
+                    onPress={() => setFiltro(value)}
+                    style={[s.filterChip, filtro === value && s.filterChipSelected]}
+                  >
+                    <Text style={[s.filterText, filtro === value && s.filterTextSelected]}>{label}</Text>
+                  </TouchableOpacity>
+                ))}
+                <TouchableOpacity
+                  onPress={() => setSomentePendentes((value) => !value)}
+                  style={[s.filterChip, somentePendentes && s.filterChipSelected]}
+                >
+                  <Text style={[s.filterText, somentePendentes && s.filterTextSelected]}>A receber</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          }
+          ListEmptyComponent={
+            !loading && (
+              <Text style={s.empty}>
+                {somentePendentes
+                  ? 'Nenhuma internação com checklist pendente.'
+                  : busca
+                    ? 'Nenhuma internação encontrada.'
+                    : 'Nenhuma internação neste filtro.'}
+              </Text>
+            )
+          }
+          ListFooterComponent={
+            filtro !== 'desativados' && (
+              <TouchableOpacity
+                accessibilityRole="button"
+                style={s.adicionar}
+                onPress={() => {
+                  Keyboard.dismiss();
+                  navigation.navigate('PacienteForm', { setor });
+                }}
+              >
+                <Plus size={17} color={colors.muted} />
+                <Text style={s.setorTexto}>Nova internação</Text>
+              </TouchableOpacity>
+            )
+          }
+          renderItem={({ item }) => {
+            const { atual, anterior } = selecionarContinuidade(
+              item.registros ?? [],
+              profissional?.id,
+              normalizarFuncaoFormulario(profissional?.funcao),
+              registroId(item.id, profissional?.id),
+            );
+            const pendentes =
+              anterior?.id === item.ultima?.id
+                ? (item.checklistAnterior?.total ?? 0)
+                : (item.pendenciasPorPassagem?.[anterior?.id]?.total ?? 0);
+            return (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Abrir ${item.identificacao}`}
+                style={({ pressed }) => [s.card, width < 380 && { padding: 15 }, pressed && { opacity: 0.85 }]}
+                onPress={() => navigation.navigate('PacienteDetalhes', { paciente: item, setor })}
+              >
+                <View style={s.identificacao}>
+                  <View style={s.dadosPaciente}>
+                    <Text accessibilityRole="header" style={s.paciente}>
+                      {item.identificacao}
+                    </Text>
+                    <Text style={s.codigo}>
+                      {codigoInternacao(item) ?? CODIGO_INTERNACAO_INDISPONIVEL}
+                      {idadePaciente(item.data_nascimento) != null
+                        ? ` · ${idadePaciente(item.data_nascimento)} anos`
+                        : ''}
+                    </Text>
+                  </View>
+                  {!!item.leito && <Text style={s.leito}>{item.leito}</Text>}
+                </View>
+                <View style={s.fluxo}>
+                  <View style={s.coluna}>
+                    <Text style={s.fluxoRotulo}>
+                      ANTERIOR
+                      {anterior ? ` · ${horarioRegistro(anterior.finalizada_em ?? anterior.data_hora)}` : ''}
+                    </Text>
+                    <View style={s.valorRow}>
+                      {pendentes ? (
+                        <CircleAlert size={14} color={colors.warning} />
+                      ) : (
+                        <CheckCheck size={14} color={colors.success} />
+                      )}
+                      <Text style={[s.fluxoValor, { color: pendentes ? colors.warning : colors.success }]}>
+                        {anterior
+                          ? pendentes
+                            ? `${pendentes} ${pendentes === 1 ? 'item a receber' : 'itens a receber'}`
+                            : 'Recebida'
+                          : 'Sem passagem'}
+                      </Text>
+                    </View>
+                  </View>
+                  <View style={[s.coluna, s.colunaAtual]}>
+                    <Text style={s.fluxoRotulo}>PLANTÃO ATUAL</Text>
+                    <View style={s.valorRow}>
+                      {atual ? (
+                        atual.rascunho ? (
+                          <SquarePen size={14} color={colors.text} />
+                        ) : (
+                          <FileCheck2 size={14} color={colors.text} />
+                        )
+                      ) : (
+                        <CircleDashed size={14} color={colors.text} />
+                      )}
+                      <Text style={s.fluxoValor}>
+                        {atual ? (atual.rascunho ? 'Em preenchimento' : 'Finalizada') : 'Não iniciada'}
+                      </Text>
+                    </View>
+                  </View>
+                </View>
+                {item.checklistPendente?.total > pendentes && (
+                  <Text style={s.pendenciaAntiga}>
+                    {item.checklistPendente.total - pendentes} cuidados de registros anteriores a receber
+                  </Text>
+                )}
+              </Pressable>
+            );
+          }}
+        />
 
-      {filtro !== 'desativados' && <TouchableOpacity
-        style={[s.fab, { bottom: insets.bottom + space.lg }]}
-        onPress={() => navigation.navigate('PacienteForm', { setor })}
-      >
-        <Text style={s.fabText}>+ Paciente</Text>
-      </TouchableOpacity>}
-    </View>
+        <NavegacaoInferior navigation={navigation} ativo="Pacientes" setor={setor} />
+      </SafeAreaView>
+    </KeyboardAvoidingView>
   );
 }
 
-const s = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.bg },
-  list: { padding: space.lg, width: '100%', maxWidth: 720, alignSelf: 'center' },
-  resumoRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginBottom: space.lg },
-  search: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, paddingHorizontal: space.md, paddingVertical: 12, marginBottom: space.md, color: colors.text },
-  filters: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginBottom: space.lg },
-  filterChip: { borderRadius: radius.pill, borderWidth: 1, borderColor: colors.border, paddingHorizontal: space.md, paddingVertical: 8 },
-  filterChipSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
-  filterText: { color: colors.text, fontWeight: '600', fontSize: 13 },
-  filterTextSelected: { color: '#fff' },
-  resumoChip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: space.md, paddingVertical: 6, borderRadius: radius.pill },
-  resumoTxt: { fontSize: 12, fontWeight: '700' },
-  dot: { width: 8, height: 8, borderRadius: 4 },
-  card: { backgroundColor: colors.surface, borderRadius: radius.md, padding: space.lg, marginBottom: space.md, borderLeftWidth: 6, borderWidth: 1, borderColor: colors.border, gap: space.md, ...shadow },
-  cardTop: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  nome: { fontSize: 17, fontWeight: '700', color: colors.text },
-  leito: { color: colors.muted, marginTop: 2 },
-  pendingBadge: { color: '#B45309', fontWeight: '700', fontSize: 12, marginTop: 5 },
-  criticalPending: { color: colors.danger },
-  cardBottom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md },
-  data: { flex: 1, color: colors.muted, fontSize: 12 },
-  actions: { flexDirection: 'row', gap: space.lg },
-  edit: { color: colors.primary, fontWeight: '600', fontSize: 13 },
-  del: { color: colors.danger, fontWeight: '600', fontSize: 13 },
-  discharge: { color: colors.muted, fontWeight: '600', fontSize: 13 },
-  empty: { textAlign: 'center', marginTop: 48, color: colors.muted },
-  erroConsulta: { backgroundColor: '#FFFBEB', borderRadius: radius.md, padding: space.md, marginBottom: space.lg, gap: space.sm },
-  erroTexto: { color: colors.text, fontSize: 15, lineHeight: 22 },
-  tentarNovamente: { color: colors.primary, fontWeight: '700', paddingVertical: space.sm },
-  fab: { position: 'absolute', right: space.lg, backgroundColor: colors.primary, paddingHorizontal: space.xl, paddingVertical: 14, borderRadius: radius.pill, ...shadow, shadowOpacity: 0.25 },
-  fabText: { color: '#fff', fontWeight: '700', fontSize: 15 },
-});
+const criarEstilos = (c) =>
+  StyleSheet.create({
+    container: { flex: 1, backgroundColor: c.bg },
+    list: { paddingHorizontal: 20, paddingBottom: 22, width: '100%', maxWidth: 720, alignSelf: 'center' },
+    welcome: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 15, marginBottom: 23 },
+    eyebrow: {
+      color: c.muted,
+      fontSize: 11,
+      letterSpacing: 1.5,
+      textTransform: 'uppercase',
+      fontFamily: fontes.semibold,
+      lineHeight: 17,
+    },
+    saudacao: {
+      color: c.text,
+      fontSize: 30,
+      lineHeight: 35,
+      fontFamily: fontes.semibold,
+      letterSpacing: -1,
+      marginTop: 6,
+    },
+    sol: {
+      width: 48,
+      height: 48,
+      borderRadius: 24,
+      backgroundColor: c.action,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    setorCompacto: { flexDirection: 'row', alignItems: 'center', gap: 7, marginBottom: 20 },
+    setorTexto: { color: c.muted, fontSize: 13, lineHeight: 26, fontFamily: fontes.regular, flexShrink: 1 },
+    secaoRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+    secao: { color: c.text, fontSize: 15, lineHeight: 24, fontFamily: fontes.semibold },
+    contagem: { color: c.muted, fontSize: 12 },
+    searchRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      paddingHorizontal: 13,
+      borderWidth: 1,
+      borderColor: c.border,
+      backgroundColor: c.input,
+      borderRadius: 13,
+      marginVertical: 13,
+    },
+    search: {
+      flex: 1,
+      minWidth: 0,
+      minHeight: 47,
+      paddingVertical: 12,
+      color: c.text,
+      fontSize: 15,
+      lineHeight: 26,
+      fontFamily: fontes.regular,
+    },
+    avisoCodigo: { color: c.danger, marginBottom: 12, lineHeight: 20 },
+    filters: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginBottom: 18 },
+    filterChip: {
+      borderWidth: 1,
+      borderColor: c.border,
+      borderRadius: 22,
+      paddingVertical: 8,
+      paddingHorizontal: 12,
+      minHeight: 39,
+      justifyContent: 'center',
+    },
+    filterChipSelected: { backgroundColor: c.soft, borderColor: c.soft },
+    filterText: { color: c.muted, fontSize: 12, lineHeight: 26, fontFamily: fontes.regular },
+    filterTextSelected: { color: c.text },
+    card: {
+      backgroundColor: c.surface,
+      borderWidth: 1,
+      borderColor: c.border,
+      borderRadius: 21,
+      padding: 18,
+      marginBottom: 12,
+    },
+    identificacao: { flexDirection: 'row', alignItems: 'flex-start', gap: 9 },
+    dadosPaciente: { flex: 1, minWidth: 0 },
+    paciente: {
+      color: c.text,
+      fontSize: 18,
+      fontFamily: fontes.semibold,
+      letterSpacing: -0.5,
+      lineHeight: 25,
+    },
+    codigo: { color: c.muted, fontSize: 12, lineHeight: 26, marginTop: 4 },
+    leito: {
+      color: c.muted,
+      fontSize: 13,
+      lineHeight: 26,
+      fontFamily: fontes.semibold,
+      backgroundColor: c.soft,
+      borderRadius: 8,
+      paddingVertical: 6,
+      paddingHorizontal: 9,
+      overflow: 'hidden',
+      flexShrink: 1,
+    },
+    fluxo: {
+      flexDirection: 'row',
+      gap: 12,
+      marginTop: 17,
+      paddingTop: 13,
+      borderTopWidth: 1,
+      borderColor: c.border,
+    },
+    coluna: { flex: 1, minWidth: 0 },
+    colunaAtual: { borderLeftWidth: 1, borderColor: c.border, paddingLeft: 14 },
+    fluxoRotulo: { color: c.muted, fontSize: 11, letterSpacing: 1, marginBottom: 5, lineHeight: 26 },
+    valorRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+    fluxoValor: { color: c.text, fontFamily: fontes.semibold, fontSize: 12, lineHeight: 18, flexShrink: 1 },
+    pendenciaAntiga: { color: c.warning, fontSize: 12, lineHeight: 18, marginTop: 10 },
+    adicionar: {
+      minHeight: 45,
+      borderWidth: 1,
+      borderStyle: 'dashed',
+      borderColor: c.border,
+      borderRadius: 13,
+      flexDirection: 'row',
+      justifyContent: 'center',
+      alignItems: 'center',
+      gap: 6,
+      marginTop: 16,
+    },
+    empty: { color: c.muted, textAlign: 'center', marginVertical: 24 },
+  });

@@ -2,8 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { loadServices } = require('./helpers/service.cjs');
 
-function client({ rpc, storage, from, authId = 'auth' } = {}) {
-  const values = new Map();
+function client({ finalized = false, failChecklist = false, pacienteAtivo = true } = {}) {
   const calls = [];
   const memory = storage ?? {
     getItem: async (key) => values.get(key) ?? null,
@@ -11,9 +10,44 @@ function client({ rpc, storage, from, authId = 'auth' } = {}) {
     removeItem: async (key) => { values.delete(key); },
   };
   const supabase = {
-    auth: { getSession: async () => ({ data: { session: authId ? { user: { id: authId } } : null } }) },
-    rpc: async (name, args) => { calls.push({ name, args }); return rpc ? rpc(name, args) : { data: { id: 'handover', ...args.p_dados } }; },
-    from: from ?? (() => { throw new Error('Unexpected nontransactional database request'); }),
+    auth: { getSession: async () => ({ data: { session: { user: { id: 'auth' } } } }) },
+    rpc: async (nome) => {
+      assert.equal(nome, 'pp_perfil_formulario_atual');
+      return { data: 'enfermeiro' };
+    },
+    from(table) {
+      let action = 'select', payload, filters = [];
+      const query = {
+        select() { return query; },
+        eq(key, value) { filters.push([key, value]); return query; },
+        insert(value) { action = 'insert'; payload = value; return query; },
+        update(value) { action = 'update'; payload = value; return query; },
+        delete() { action = 'delete'; return query; },
+        order() { return query; },
+        single() { return query; },
+        then(resolve, reject) {
+          calls.push({ table, action, payload, filters });
+          let data;
+          if (table === 'profissionais') data = { id: 'author', ativo: true };
+          if (table === 'pacientes') data = { ativo: pacienteAtivo };
+          if (table === 'itens_checklist') {
+            if (failChecklist && action === 'insert') return Promise.resolve({ error: { message: 'Falha no cuidado' } }).then(resolve, reject);
+            data = action === 'select' ? [] : { id: 'care' };
+          }
+          if (table === 'passagens_plantao') {
+            if (action === 'insert') { draft = payload.rascunho; data = { id: 'handover', ...payload }; }
+            if (action === 'select') data = { rascunho: draft, pacientes: { ativo: true } };
+            if (action === 'update') {
+              if (filters.some(([k,v]) => k === 'rascunho' && v !== draft)) data = [];
+              else { draft = payload.rascunho ?? draft; data = payload.rascunho === false ? { id: 'handover', rascunho: false } : [{ id: 'handover', rascunho: draft }]; }
+            }
+            if (action === 'delete') data = draft ? [{ id: 'handover' }] : [];
+          }
+          return Promise.resolve({ data }).then(resolve, reject);
+        },
+      };
+      return query;
+    },
   };
   const services = loadServices(supabase, memory);
   return { ...services.api(), load: services.load, calls, storage: memory, values };
@@ -215,4 +249,13 @@ test('aborted transport is bounded and releases abort listeners/timers', async (
   timeoutCallback();
   await assert.rejects(request, /aborted/);
   assert.equal(cleaned, true);
+});
+
+// Regressão da proteção do serviço: não gravar sequer o rascunho após alta.
+test('rejeita nova passagem após alta antes de qualquer gravação, com e sem finalização', async () => {
+  for (const rascunho of [true, false]) {
+    const { passagensApi, calls } = client({ pacienteAtivo: false });
+    await assert.rejects(passagensApi.create({ paciente_id: 'patient', observacao: 'Registro sintético', rascunho }), /recebeu alta/);
+    assert.ok(!calls.some((c) => c.action === 'insert' || c.action === 'update'));
+  }
 });
