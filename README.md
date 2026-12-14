@@ -1,186 +1,180 @@
-# PassaPlantão — App Mobile
+# PassaPlantão
 
-## Aplicar a atualização de 07/12/2026
+Aplicativo para a passagem de plantão de enfermagem em Android e iOS. A equipe consulta a última passagem de cada paciente, registra o turno atual e confirma o recebimento de cuidados críticos. O histórico permanece disponível para consulta.
 
-1. No banco existente, que já recebeu `20261109_administracao_historico.sql`,
-   execute **`database/20261207_atualizacao_completa.sql`** no SQL Editor do Supabase.
-   Esse arquivo reúne relatórios, alertas, códigos de internação e formulários por
-   função em uma única transação. Preserva registros, UUIDs, vínculos e respostas
-   finalizadas, e não cria novas tabelas.
-2. Nesta pasta do aplicativo, instale as dependências com `npm ci`.
-3. Execute `npx expo start` e abra no Expo Go compatível com o SDK do projeto.
-   Aplicativos instalados antes das novas bibliotecas de PDF precisam de nova build.
 
-As migrações individuais abaixo documentam cada atividade. Para esta entrega,
-o arquivo completo acima já inclui todas elas na ordem correta.
+## Como funciona
 
-Validações feitas: testes automatizados do aplicativo, regressões com dados
-sintéticos em PostgreSQL 16 e geração dos pacotes JavaScript Android/iOS.
-Ainda é necessário validar no celular a apresentação dos avisos, os formulários
-por função e o fluxo de salvar/compartilhar/imprimir o PDF. A atualização do banco
-de produção é uma etapa de implantação separada da implementação.
+- **Profissional assistencial** seleciona um setor autorizado, consulta pacientes por leito, registra uma passagem e pode salvar um rascunho antes de finalizar.
+- **Profissional que recebe o plantão** revisa os cuidados registrados por outra pessoa. Confirmar o recebimento indica ciência do cuidado. A execução da tarefa é uma etapa separada.
+- **Gerente ou administrador** gerencia setores, quartos, leitos, funções, profissionais e acessos. A função profissional e o nível de acesso são independentes.
 
-## Atualização de leitos, checklist e funcionários
+Uma passagem finalizada não pode ser editada. Enquanto houver algum cuidado crítico ativo sem confirmação em uma passagem finalizada ativa do paciente, o servidor bloqueia uma nova passagem e a finalização de rascunhos. A alta retira o paciente da lista de ativos e preserva o histórico.
 
-Antes de usar as telas novas, aplique [`database/20261103_leitos_checklist.sql`](database/20261103_leitos_checklist.sql) no SQL Editor do Supabase e publique a Edge Function `gerenciar-funcionarios` conforme [`database/README.md`](database/README.md). A migração converte os leitos textuais existentes, cria as tabelas do checklist e mantém as confirmações sem atualização ou exclusão.
+## 1. Instalar o aplicativo no computador
 
-App em React Native (Expo) + Supabase para registro da passagem de plantão de enfermagem.
+Use [Git](https://git-scm.com/downloads), [Node.js 24](https://nodejs.org/) com npm e [Expo Go](https://expo.dev/go) compatível com o SDK 58 no celular. Para montar o backend, crie um projeto de teste no [Supabase](https://supabase.com/dashboard). É necessário acesso à internet.
 
-## Relatório PDF do paciente
+```bash
+git clone https://github.com/LucasGWbr/passaplantao-app.git
+cd passaplantao-app
+npm ci
+```
 
-Na tela de detalhes do paciente, use **Gerar relatório PDF**. O documento A4 reúne
-as passagens em ordem cronológica, respostas dos formulários, checklists,
-confirmações de recebimento e pendências. Rascunhos e registros arquivados são
-identificados no relatório. Pacientes com atendimento encerrado também podem ser
-consultados pela lista de inativos.
+Execute os demais comandos na raiz do projeto, onde está o arquivo `package.json`.
 
-A identificação do profissional que gerou o documento e a data/hora de Brasília
-aparecem no início e no fim. Os dados são consultados novamente ao gerar o PDF,
-usando a sessão autenticada e as permissões por setor.
+## 2. Preparar um Supabase vazio
 
-Antes de usar, aplique `database/20261207_relatorio_historico.sql` no SQL Editor do
-Supabase, após a migração de administração de 09/11. Ela permite ler os itens de
-registros arquivados no setor autorizado, sem alterar as regras de escrita.
-O app bloqueia a exportação quando essa migração não está disponível, evitando
-relatórios incompletos. Nenhuma tabela é criada.
+> Use um projeto novo e isolado. O SQL abaixo cria as seis tabelas iniciais e já inclui os campos de identificação e acesso mencionados na antiga atualização de 05/11. Para atualizar um banco existente, confira as migrações já aplicadas e faça backup antes de qualquer alteração. Não recrie a base.
 
-Instale as dependências com `npm ci` e execute `npx expo start`. Em uma build
-instalada anterior à inclusão das bibliotecas de PDF, gere uma nova build. No
-Android/iOS, o fluxo abre as opções do sistema para salvar/compartilhar o PDF;
-quando o compartilhamento não está disponível, abre a impressão. No navegador,
-abre a impressão do documento, onde é possível salvar como PDF.
+No **SQL Editor** do Supabase, abra uma consulta e execute o bloco inteiro. O Supabase já fornece os usuários e as funções de autenticação. O esquema em `tests/fixtures` simula esses recursos apenas para testes locais.
 
-Validação automatizada: `node --test tests/*.test.cjs`. Confirme também em um
-celular a geração, o salvamento/compartilhamento e a impressão de um histórico
-com várias páginas, inclusive respostas longas, checklists recebidos e cancelados.
+```sql
+begin;
+create table public.setores (
+  id uuid primary key default gen_random_uuid(), nome text not null
+);
+create table public.profissionais (
+  id uuid primary key default gen_random_uuid(), auth_id uuid unique,
+  nome text not null, email text not null unique, funcao text not null default 'Enfermeiro',
+  nivel_acesso text not null default 'assistencial', criado_em timestamptz not null default now()
+);
+create table public.profissional_setor (
+  profissional_id uuid not null references public.profissionais(id),
+  setor_id uuid not null references public.setores(id), primary key(profissional_id, setor_id)
+);
+create table public.pacientes (
+  id uuid primary key default gen_random_uuid(), identificacao text not null,
+  setor_id uuid not null references public.setores(id), leito text,
+  cpf text, data_nascimento date, prontuario text, nome_mae text, genero text,
+  nivel_dependencia text
+);
+create table public.passagens_plantao (
+  id uuid primary key default gen_random_uuid(),
+  paciente_id uuid not null references public.pacientes(id),
+  profissional_id uuid not null references public.profissionais(id),
+  estado_geral text, observacao text, data_hora timestamptz not null default now()
+);
+create table public.pendencias (
+  id uuid primary key default gen_random_uuid(),
+  passagem_id uuid not null references public.passagens_plantao(id),
+  descricao text not null, status text not null default 'pendente'
+);
+grant select, insert, update on public.setores, public.profissionais,
+  public.profissional_setor, public.pacientes, public.passagens_plantao,
+  public.pendencias to authenticated;
+alter table public.setores enable row level security;
+alter table public.profissionais enable row level security;
+alter table public.profissional_setor enable row level security;
+alter table public.pacientes enable row level security;
+alter table public.passagens_plantao enable row level security;
+alter table public.pendencias enable row level security;
+commit;
+```
 
-## Alertas no fim do plantão
+Em seguida, abra cada arquivo da tabela, copie todo o conteúdo para uma nova consulta no **SQL Editor** e execute na ordem indicada. Se ocorrer um erro, resolva-o antes de avançar.
 
-Aplique `database/20261207_alertas_plantao.sql` após a migração de relatórios.
-Entre **06h e 07h** e entre **18h e 19h**, no horário de Brasília, o aplicativo
-avisa sobre internações ativas sem passagem finalizada no turno. Rascunhos e
-passagens arquivadas não contam como uma passagem finalizada disponível.
-A lista respeita os setores aos quais o profissional tem acesso.
+| Ordem | Arquivo | O que configura |
+| --- | --- | --- |
+| 1 | [20261028_pacientes_ativo.sql](database/20261028_pacientes_ativo.sql) | Pacientes ativos |
+| 2 | [20261103_leitos_checklist.sql](database/20261103_leitos_checklist.sql) | Leitos, checklist e confirmações |
+| 3 | [20261106_ficha_passagem_parcial.sql](database/20261106_ficha_passagem_parcial.sql) | Fichas e rascunhos |
+| 4 | [20261108_finalizacao_passagem.sql](database/20261108_finalizacao_passagem.sql) | Proteção de registros finalizados |
+| 5 | [20261108_fix_tipos_profissional.sql](database/20261108_fix_tipos_profissional.sql) | Comparação de identificadores UUID |
+| 6 | [20261109_administracao_historico.sql](database/20261109_administracao_historico.sql) | Painel, histórico e políticas de acesso |
+| 7 | [20261109_primeiro_admin.sql](database/20261109_primeiro_admin.sql) | Função para criar o primeiro administrador |
+| 8 | [20261130_passagens_resilientes.sql](database/20261130_passagens_resilientes.sql) | Salvamento e confirmação com repetição segura |
 
-A verificação ocorre ao entrar no sistema, voltar ao aplicativo e a cada minuto
-enquanto ele está aberto. Depois de fechar o aviso, ele não se repete durante o
-mesmo período de uso; ao voltar do segundo plano, a situação é consultada novamente.
-Não são usadas notificações. Se a consulta falhar, o app oferece nova tentativa.
+## 3. Criar o primeiro acesso e publicar a função de funcionários
 
-O banco registra `passagens_plantao.finalizada_em` no momento da finalização,
-inclusive quando o rascunho começou em outro turno. Esse horário não é escolhido
-pelo celular. Para passagens anteriores à migração, o alerta usa `data_hora`,
-pois o instante original de finalização não foi registrado.
+1. No Supabase, abra **Authentication → Users → Add user** e crie uma conta com e-mail confirmado e senha.
+2. No **SQL Editor**, execute a chamada abaixo com o e-mail dessa conta. O resultado esperado é o UUID do perfil. Se já existir um gerente ou administrador ativo, use o painel do app para os próximos cadastros.
 
-## Identificação por internação
+```sql
+select public.pp_configurar_primeiro_admin('admin@example.com');
+```
 
-Aplique `database/20261207_internacoes.sql` após a migração de alertas.
-Cada registro recebe um código único, como **INT-1**, gerado no banco.
-Os registros anteriores recebem códigos sem alterar seus UUIDs ou suas passagens.
-Nos cards da lista, dos detalhes e dos alertas, o nome do paciente aparece primeiro,
-maior e em destaque. O código da internação aparece abaixo, como informação secundária,
-e continua disponível na busca e nos relatórios.
+3. No terminal, substitua `SEU_PROJECT_REF` pelo identificador do projeto, disponível na URL do painel após `/project/`. Autorize a instalação da CLI pelo npm se solicitado.
 
-Uma nova internação do mesmo paciente deve ser criada como novo registro, mesmo
-com nome e documentos iguais. O atendimento encerrado permanece no histórico e
-não pode ser reativado nem ter seu código alterado. A numeração pode ter lacunas,
-pois não reutiliza códigos consumidos por transações canceladas.
+```bash
+npx supabase login
+npx supabase functions deploy gerenciar-funcionarios --project-ref SEU_PROJECT_REF --no-verify-jwt
+```
 
-## Formulários por função profissional
+A [função de funcionários](supabase/functions/gerenciar-funcionarios/index.ts) valida o token via Supabase Auth e verifica a permissão de gestão. A opção acima segue a [configuração do projeto](supabase/config.toml). A listagem pode funcionar mesmo sem a função publicada. Para verificar a publicação, crie um funcionário no passo 6.
 
-Aplique `database/20261207_formularios_por_funcao.sql` depois da migração de internações.
-O formulário é determinado pela função profissional cadastrada, independentemente
-do nível administrativo do usuário:
+## 4. Conectar o aplicativo ao backend
 
-- **Técnico de enfermagem:** ficha clínica/cirúrgica ou obstétrica, observações e
-  checklist, sem estado geral e sem nível de dependência.
-- **Enfermeiro:** mesma base de ficha, com estado geral e nível de dependência.
+Copie o modelo de configuração com o comando do seu terminal.
 
-O servidor valida a função em cada gravação. Funções não reconhecidas precisam ser
-ajustadas no cadastro do profissional antes de preencher novas passagens. Acesso
-de gerente/administrador, sozinho, não habilita um formulário assistencial.
+**Windows PowerShell**
 
-Cada passagem nova guarda seu tipo de formulário. A dependência informada pelo
-enfermeiro fica na própria ficha e sua gravação atualiza a classificação da
-internação quando o profissional seleciona explicitamente um nível, na mesma
-transação da passagem. Salvar outras respostas ou finalizar um rascunho antigo
-não substitui uma classificação posterior feita por outro enfermeiro.
-Se a gravação dessa passagem falhar,
-a alteração da classificação também é revertida.
+```powershell
+Copy-Item .env.example .env
+```
 
-A lista de internações mantém a última avaliação clínica finalizada separada da
-última passagem: um registro técnico mais recente não apaga um estado crítico já
-registrado em avaliação anterior.
-
-Passagens finalizadas anteriores permanecem como formulários legados, com suas
-respostas originais. Um rascunho já identificado como de enfermeiro ou de técnico
-mantém esse tipo; após mudança de função, o autor pode arquivá-lo e criar uma
-nova passagem adequada à função atual. Arquivar preserva as respostas e o histórico.
-
-## O que já está pronto nesta sprint
-
-- **Telas**: Login, Setores, Pacientes (por setor), Detalhes do paciente (última passagem + histórico + pendências), Nova passagem de plantão.
-- **CRUD funcionando**:
-  - **Create**: nova passagem de plantão + pendências.
-  - **Read**: setores, pacientes, histórico de passagens, pendências.
-  - **Update**: marcar pendência como concluída/pendente.
-  - **Delete**: excluir pendência.
-- **Autenticação** via Supabase Auth (email/senha), sessão persistida no dispositivo.
-
-## 1. Criar o projeto no Supabase
-
-1. Crie uma conta e um novo projeto em [supabase.com](https://supabase.com).
-2. No painel do projeto, vá em **SQL Editor** → cole o conteúdo de `supabase/schema.sql` → **Run**.
-   Isso cria as tabelas, as políticas de RLS e já insere um setor "UTI" e dois pacientes de exemplo.
-3. Vá em **Authentication → Users → Add user** e crie um usuário de teste (email + senha).
-4. Copie o **UUID** desse usuário (aparece na lista de usuários).
-5. Volte ao **SQL Editor** e rode o bloco comentado no final de `schema.sql`, substituindo pelo UUID e email do usuário criado — isso cria o registro do profissional e vincula ele ao setor "UTI".
-6. Em **Project Settings → API**, copie a **Project URL** e a **anon public key**.
-
-## 2. Configurar o app
+**Linux ou macOS**
 
 ```bash
 cp .env.example .env
 ```
 
-Edite `.env` e cole a URL e a anon key do seu projeto Supabase:
+Abra o arquivo `.env` na raiz. No painel do Supabase, copie a URL do projeto e a chave pública `anon` do mesmo projeto. Substitua os dois exemplos e salve.
 
-```
-EXPO_PUBLIC_SUPABASE_URL=https://SEU-PROJETO.supabase.co
-EXPO_PUBLIC_SUPABASE_ANON_KEY=sua-anon-key-aqui
+```dotenv
+EXPO_PUBLIC_SUPABASE_URL=https://SEU_PROJECT_REF.supabase.co
+EXPO_PUBLIC_SUPABASE_ANON_KEY=SUA_CHAVE_PUBLICA_ANON
 ```
 
-## 3. Instalar e executar
+As variáveis `EXPO_PUBLIC_*` ficam visíveis no aplicativo. Mantenha a chave `service_role` exclusivamente no servidor. Nunca inclua senhas, chaves secretas ou o arquivo `.env` em commits.
+
+## 5. Abrir no celular
 
 ```bash
-npm install
-npx expo start
+npm start
 ```
 
-Escaneie o QR code com o app **Expo Go** (Android/iOS) ou pressione `a`/`i` no terminal para abrir num emulador.
+Conecte o celular e o computador à mesma rede Wi-Fi. No Android, leia o QR code pelo Expo Go. No iPhone, use a câmera. Mantenha o terminal aberto e entre com o e-mail e a senha cadastrados.
 
-Faça login com o email/senha do usuário que você criou no passo 1.
+Para usar um emulador Android configurado, execute `npm run android`. No macOS com Xcode e simulador iOS, use `npm run ios`.
 
-## Estrutura do projeto
+## 6. Validar a primeira passagem
 
+1. Na seleção de setores, abra **Painel de administração**. Cadastre um setor de teste, um quarto e um leito nesse setor.
+2. Em **Funcionários e acessos**, crie duas contas assistenciais com e-mails diferentes, função ativa, senha inicial e vínculo com o mesmo setor.
+3. Entre com a primeira conta, selecione o setor e cadastre um paciente fictício no leito livre.
+4. Abra o paciente, inicie uma passagem e inclua dois cuidados críticos. Salve como rascunho, reabra e finalize. Confira a passagem no histórico.
+5. Verifique se o autor está impedido de confirmar os próprios cuidados. Entre com a segunda conta e confirme apenas um item. A nova passagem deve continuar bloqueada.
+6. Confirme o segundo item. Sem outros críticos pendentes, a criação da próxima passagem deve estar liberada.
+
+## Solução de problemas
+
+| Sintoma | Como resolver |
+| --- | --- |
+| Supabase não configurado | Confira o nome do arquivo `.env` e as duas variáveis. Pare o Expo com Ctrl+C e rode `npx expo start --clear`. |
+| O QR code não conecta | Confira a rede e a compatibilidade do Expo Go. Se a rede bloquear a comunicação entre dispositivos, tente `npx expo start --tunnel` em ambiente de teste. |
+| Login funciona, mas não há setores | Verifique o perfil ativo, o vínculo com o setor e se o setor está ativo. Criar apenas o login no Auth não cria o vínculo. |
+| Erro ao cadastrar funcionário | Em caso de 401, refaça o login. Para 403, confira o nível de acesso. Para 404, confira o projeto de destino e repita a publicação do passo 3. |
+| Função `pp_salvar_passagem` ou `pp_confirmar_item` ausente | Confira se o app aponta para o banco correto e se a última migração do passo 2 terminou sem erros. |
+| Conexão caiu durante uma confirmação | Reconecte, atualize a tela e confira o estado registrado antes de repetir a operação. |
+
+## Arquitetura e testes
+
+O app usa React Native com Expo e React Navigation. O Supabase Auth mantém a sessão, e o PostgreSQL aplica políticas de acesso por linha (RLS). O salvamento da passagem reúne os registros em uma transação para evitar gravações parciais.
+
+| Local | Responsabilidade |
+| --- | --- |
+| [App.js](App.js), [context](src/context) e [navigation](src/navigation) | Inicialização, sessão e navegação |
+| [screens](src/screens) e [components](src/components) | Telas e componentes compartilhados |
+| [lib](src/lib) e [services](src/services) | Cliente Supabase, requisições e operações do app |
+| [database](database) e [functions](supabase/functions) | Migrações, regras de negócio e gestão de contas |
+| [tests](tests) | Testes automatizados com dados sintéticos |
+
+Execute `npm test` após instalar as dependências. Sem PGlite, a suíte de PostgreSQL aparece como ignorada. Os comandos abaixo incluem o banco descartável sem salvar a dependência no projeto.
+
+```bash
+npm install --no-save --package-lock=false @electric-sql/pglite
+npm test
 ```
-App.js                          ponto de entrada
-src/
-  lib/supabase.js                cliente do Supabase
-  context/AuthContext.js         sessão + dados do profissional logado
-  navigation/AppNavigator.js     troca entre stack de login e stack principal
-  screens/
-    LoginScreen.js
-    SetoresScreen.js
-    PacientesScreen.js
-    PacienteDetalhesScreen.js
-    NovaPassagemScreen.js
-supabase/schema.sql              schema completo do banco (rodar no Supabase)
-```
 
-## Próximos passos (sprints seguintes, conforme o roadmap)
-
-- Tela de histórico geral (não só por paciente).
-- Filtros e busca de pacientes.
-- Tela de gestão de setores/pacientes (cadastro), hoje só via SQL/painel do Supabase.
-- Testes de ponta a ponta e ajustes de usabilidade.
+Consulte o [roteiro de testes de conexão](docs/testes-conexao.md) para simular interrupções durante o salvamento e a confirmação.
