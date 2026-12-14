@@ -140,7 +140,7 @@ export default function NovaPassagemScreen({ route, navigation }) {
         : await passagensApi.create({ ...dados, paciente_id: paciente.id });
       marcarRegistro(paciente.id, meuProfissionalId, salvo?.id ?? passagem?.id);
 
-      navigation.goBack();
+      if (montadoRef.current) navigation.goBack();
     } catch (e) {
       Alert.alert('Erro', e.message);
       if (e.code === 'PERFIL_FORMULARIO_ALTERADO' || e.code === '42501') setTentativaPerfil((numero) => numero + 1);

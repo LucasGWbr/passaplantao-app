@@ -1,5 +1,19 @@
 # Aplicação das mudanças do Supabase
 
+## Atualização de 30/11: salvamento e confirmação com repetição segura
+
+Depois de aplicar `20261109_administracao_historico.sql` e as migrações anteriores, execute **`20261130_passagens_resilientes.sql`** no SQL Editor do Supabase **antes de abrir o app atualizado**. O app passa a depender das RPCs `pp_salvar_passagem` e `pp_confirmar_item`; não há fallback para as antigas gravações separadas.
+
+A nova migração recria explicitamente o trigger de bloqueio, inclusive em bancos onde uma versão antiga o removeu. Qualquer cuidado crítico ativo sem confirmação, em qualquer passagem finalizada ativa do paciente, bloqueia uma nova passagem e a finalização de um rascunho. Confirmar somente parte dos críticos mantém o bloqueio. Cuidados cancelados e passagens arquivadas não participam dessa regra.
+
+O salvamento reúne passagem, cuidados, pendências e nível de dependência do paciente em uma única transação. Uma falha desfaz todas essas alterações. A chave da operação, vinculada ao usuário autenticado, permite repetir uma solicitação após queda de conexão e obter a passagem já aceita sem duplicar registros. Reutilizar a chave com dados diferentes é rejeitado. **Nenhuma tabela nova é criada**: os recibos técnicos ficam na coluna `passagens_plantao.operacoes_salvamento`, com identificador do profissional e impressão digital SHA256 do pedido, sem copiar dados clínicos. Um trigger impede escrita direta ou remoção desses recibos pelo aplicativo, inclusive pelo perfil administrador. O replay retorna o estado atual da passagem e não altera conteúdo clínico.
+
+Se a primeira versão desta migração já tiver sido aplicada, execute a versão atualizada normalmente. O script importa os recibos antigos na coluna técnica sob uma trava exclusiva da tabela e restaura o trigger de imutabilidade antes do commit. A tabela antiga `pp_operacoes_passagem`, quando já existir, é preservada e deixa de ser utilizada; não é apagada automaticamente. Se um recibo antigo apontar para passagem inexistente ou conflitar com metadados atuais, toda a migração é desfeita e informa o recibo que exige conferência, preservando a proteção contra duplicação.
+
+A confirmação usa a chave já existente `(item_id, confirmado_por)` e preserva a data original ao repetir. As RPCs validam perfil ativo, acesso ao setor, autoria e estado do registro no servidor. Passagens finalizadas continuam imutáveis, e confirmações continuam sem atualização ou exclusão.
+
+Valide em um banco de teste com dados sintéticos: críticos sem confirmação; somente parte confirmada; todos confirmados; duas finalizações simultâneas; tentativa de gravação direta pela API; queda de conexão antes e depois do commit; repetição da mesma operação; erro ao gravar um dos cuidados; usuário de outro setor; autor tentando confirmar seu próprio cuidado. O teste em iPhone/Expo Go precisa incluir desligar e restabelecer o Wi-Fi durante salvar e confirmar.
+
 1. Se a coluna `pacientes.ativo` ainda não existir no banco, aplique primeiro `20261028_pacientes_ativo.sql`. Antes da migração nova, verifique se há mais de um paciente ativo ocupando o mesmo leito textual:
 
 ```sql
@@ -18,7 +32,7 @@ Se a consulta retornar linhas, resolva as duplicidades de ocupação antes de pr
    - Adiciona os novos campos de identificação do paciente: `cpf`, `data_nascimento`, `prontuario`, `nome_mae`, `genero`.
    - Adiciona o campo `nivel_dependencia` (Escala de Fugulin / Perroca - COFEN) para classificação do grau de cuidados.
    - Adiciona a coluna `nivel_acesso` na tabela `profissionais` e a função `pp_usuario_pode_gerenciar_usuarios()` para controle de permissões por nível de segurança.
-   - Remove a trava bloqueante de novas passagens de plantão, garantindo fluxo ágil para a equipe.
+   - Essa versão antiga removia a trava de novas passagens; a migração de 30/11 abaixo restabelece a regra obrigatória no servidor.
 
 4. Publique a função segura usada para convidar usuários e gerenciar funcionários (código completo disponível em `supabase/functions/gerenciar-funcionarios/index.ts`):
 

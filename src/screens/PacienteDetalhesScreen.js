@@ -79,19 +79,23 @@ export default function PacienteDetalhesScreen({ route, navigation }) {
     setLoading(true);
     setErroCarga('');
     try {
-      const [lista, checklist] = await Promise.all([
+      const [lista, checklist, profissionalId] = await Promise.all([
         passagensApi.listByPaciente(paciente.id),
         checklistApi.listByPaciente(paciente.id),
+        getMeuProfissionalId(),
       ]);
-      const profissionalId = await getMeuProfissionalId();
+      if (consulta !== consultaRef.current) return false;
       setPassagens(lista);
       setItensChecklist(checklist);
       setMeuProfissionalId(profissionalId);
+      setErroConsulta(null);
+      setFalhaTransitoria(false);
+      return { checklist };
     } catch (e) {
       setErroCarga(e.message);
       Alert.alert('Erro', e.message);
     } finally {
-      setLoading(false);
+      if (consulta === consultaRef.current) setLoading(false);
     }
   }, [paciente.id]);
 

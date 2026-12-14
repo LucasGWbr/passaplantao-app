@@ -1,5 +1,5 @@
-import { useCallback, useState } from "react";
-import { View, Text, FlatList, TouchableOpacity, StyleSheet, ActivityIndicator } from "react-native";
+import { useCallback, useRef, useState } from "react";
+import { View, Text, FlatList, TouchableOpacity, StyleSheet, ActivityIndicator, AppState } from "react-native";
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from "@react-navigation/native";
 import { supabase } from "../lib/supabase";
@@ -17,34 +17,41 @@ export default function SetoresScreen({ navigation }) {
   const { profissional } = useAuth();
   const [setores, setSetores] = useState([]);
   const [carregando, setCarregando] = useState(true);
+  const [erroConsulta, setErroConsulta] = useState(null);
+  const consultaRef = useRef(0);
   const perfilGestor = podeAdministrar(profissional);
   const perfilCoordenacao = perfilGestor;
 
   const carregarSetores = useCallback(async () => {
     if (!profissional) { setCarregando(false); return; }
+    const consulta = ++consultaRef.current;
     setCarregando(true);
-    if (perfilGestor) {
-      const { data, error } = await supabase.from('setores').select('id,nome,ativo').eq('ativo', true).order('nome');
-      if (error) console.warn('Erro ao carregar setores:', error.message);
-      setSetores(data ?? []); setCarregando(false); return;
-    }
-    const { data, error } = await supabase
+    try {
+      const { data, error } = perfilGestor
+        ? await supabase.from('setores').select('id,nome,ativo').eq('ativo', true).order('nome')
+        : await supabase
       .from("profissional_setor")
       .select("setor:setores(id, nome, ativo)")
       .eq("profissional_id", profissional.id).eq("ativo", true);
 
-    if (error) {
-      console.warn("Erro ao carregar setores:", error.message);
-      setSetores([]);
-    } else {
-      setSetores(data.map((item) => item.setor).filter((setor) => setor?.ativo));
+      if (error) throw error;
+      if (consulta !== consultaRef.current) return;
+      setSetores(perfilGestor ? data ?? [] : (data ?? []).map((item) => item.setor).filter((setor) => setor?.ativo));
+      setErroConsulta(null);
+    } catch (error) {
+      if (consulta === consultaRef.current) setErroConsulta(mensagemErro(error));
+    } finally {
+      if (consulta === consultaRef.current) setCarregando(false);
     }
-    setCarregando(false);
-  }, [profissional]);
+  }, [profissional, perfilGestor]);
 
   useFocusEffect(
     useCallback(() => {
       carregarSetores();
+      const subscription = AppState.addEventListener('change', (state) => {
+        if (state === 'active') carregarSetores();
+      });
+      return () => { subscription.remove(); consultaRef.current += 1; };
     }, [carregarSetores])
   );
 

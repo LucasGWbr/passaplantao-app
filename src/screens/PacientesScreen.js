@@ -51,19 +51,25 @@ export default function PacientesScreen({ route, navigation }) {
   const { setor } = route.params; // { id, nome }
   const headerHeight = useHeaderHeight();
   const [pacientes, setPacientes] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [erroConsulta, setErroConsulta] = useState(null);
+  const consultaRef = useRef(0);
   const [filtro, setFiltro] = useState('ativos');
   const [busca, setBusca] = useState('');
   const [somentePendentes, setSomentePendentes] = useState(false);
 
   const load = useCallback(async () => {
+    const consulta = ++consultaRef.current;
     setLoading(true);
     try {
-      setPacientes(await pacientesApi.listBySetor(setor.id, filtro));
+      const lista = await pacientesApi.listBySetor(setor.id, filtro);
+      if (consulta !== consultaRef.current) return;
+      setPacientes(lista);
+      setErroConsulta(null);
     } catch (e) {
-      Alert.alert('Erro', e.message);
+      if (consulta === consultaRef.current) setErroConsulta(mensagemErro(e));
     } finally {
-      setLoading(false);
+      if (consulta === consultaRef.current) setLoading(false);
     }
   }, [setor.id, filtro]);
 
